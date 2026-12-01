@@ -1,0 +1,719 @@
+/* Mémodex — moteur de rendu des cartes.
+   Repère : 8 px = 1 mm, origine au coin haut gauche de la carte finie (504 × 704).
+   Ce fichier ne dépend de rien : il produit du SVG sous forme de texte. */
+'use strict';
+(function () {
+
+// ================= Données =================
+// Réglages : fournis par donnees.js (généré à partir de src/memodex.mjs, comme spec/tokens.json).
+const D = window.MEMODEX_DATA;
+const GLYPHS = D.icones, THEMES = D.themes, RARETES = D.raretes, MOIS = D.mois, MOTIF_ALPHA = D.motifs;
+const TH = {}; THEMES.forEach((t, i) => { t.index = i; TH[t.id] = t; });
+const CATS = Object.assign({ moment: { nom: 'Moment' }, theme: { nom: 'Carte thème', label: 'CARTE THÈME' } }, D.categories);
+const RAR = {}; RARETES.forEach(r => { RAR[r.id] = r; });
+
+// ================= Outils =================
+const rgbOf = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const tint = (hex, w) => '#' + rgbOf(hex).map(v => Math.round(v + (255 - v) * w).toString(16).padStart(2, '0')).join('');
+const shade = (hex, w) => '#' + rgbOf(hex).map(v => Math.round(v * (1 - w)).toString(16).padStart(2, '0')).join('');
+const rgba = (hex, a) => { const c = rgbOf(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const f1 = n => Math.round(n * 100) / 100;
+const pad = (n, l) => String(n).padStart(l, '0');
+
+// ---- Mesure des textes ----
+const mctx = (typeof document !== 'undefined') ? document.createElement('canvas').getContext('2d') : null;
+const FAM = { F: 'Fredoka', N: 'Nunito' };
+function fnt(fam, weight, size, italic, ls) { return { fam, weight, size, italic: !!italic, ls: ls || 0 }; }
+function width(text, f) {
+  if (!text) return 0;
+  mctx.font = `${f.italic ? 'italic ' : ''}${f.weight} ${f.size}px ${FAM[f.fam]}`;
+  return mctx.measureText(text).width + (f.ls ? f.ls * (text.length - 1) : 0);
+}
+function wrap(text, f, maxW) {
+  const out = [];
+  String(text || '').split('\n').forEach(par => {
+    const words = par.split(/\s+/).filter(Boolean);
+    if (!words.length) { out.push(''); return; }
+    let line = '';
+    words.forEach(w => {
+      const test = line ? line + ' ' + w : w;
+      if (width(test, f) <= maxW) { line = test; return; }
+      if (line) out.push(line);
+      if (width(w, f) <= maxW) { line = w; return; }
+      let chunk = '';
+      for (const ch of w) { if (width(chunk + ch, f) > maxW && chunk) { out.push(chunk); chunk = ch; } else chunk += ch; }
+      line = chunk;
+    });
+    out.push(line);
+  });
+  return out;
+}
+function fitLine(text, f, max, min, maxW) {
+  for (let s = max; s >= min; s -= 0.5) { const g = Object.assign({}, f, { size: s }); if (width(text, g) <= maxW) return { f: g, ok: true }; }
+  return { f: Object.assign({}, f, { size: min }), ok: false };
+}
+function fitBlock(text, f, max, min, maxW, maxLines, lh, maxH) {
+  for (let s = max; s >= min; s -= 0.5) {
+    const g = Object.assign({}, f, { size: s });
+    const lines = wrap(text, g, maxW);
+    if (lines.length <= maxLines && (!maxH || lines.length * s * lh <= maxH)) return { f: g, lines, ok: true };
+  }
+  const g = Object.assign({}, f, { size: min });
+  return { f: g, lines: wrap(text, g, maxW), ok: false };
+}
+function T(x, y, str, f, fill, o) {
+  o = o || {};
+  return `<text x="${f1(x)}" y="${f1(y)}" font-family="${FAM[f.fam]}" font-weight="${f.weight}" font-size="${f.size}"${f.italic ? ' font-style="italic"' : ''}${f.ls ? ` letter-spacing="${f.ls}"` : ''}${o.anchor ? ` text-anchor="${o.anchor}"` : ''}${o.opacity != null ? ` fill-opacity="${o.opacity}"` : ''} fill="${fill}">${esc(str)}</text>`;
+}
+function TL(x, y, lines, f, fill, lh, o) {
+  o = o || {};
+  const tsp = lines.map((l, i) => `<tspan x="${f1(x)}" ${i ? `dy="${f1(f.size * lh)}"` : ''}>${esc(l)}</tspan>`).join('');
+  return `<text x="${f1(x)}" y="${f1(y)}" font-family="${FAM[f.fam]}" font-weight="${f.weight}" font-size="${f.size}"${f.italic ? ' font-style="italic"' : ''}${o.anchor ? ` text-anchor="${o.anchor}"` : ''} fill="${fill}">${tsp}</text>`;
+}
+
+// ================= Pièces graphiques =================
+function badge(t, x, y, size) {
+  const s = size / 40;
+  return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${f1(s)})"><circle cx="20" cy="21" r="18.5" fill="${t.k}"/><circle cx="20" cy="19.5" r="18.5" fill="${t.k}"/><circle cx="20" cy="19.5" r="16" fill="${t.c}"/><path d="M8.8 15.5A12 12 0 0 1 16 8.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="2.6" stroke-linecap="round"/><g transform="translate(8 7.5)"><path d="${GLYPHS[t.glyph]}" fill="${t.k}" transform="translate(0 1.3)"/><path d="${GLYPHS[t.glyph]}" fill="#FFF8EC"/>${t.x ? `<path d="${t.x}" fill="none" stroke="${t.k}" stroke-width="2" stroke-linecap="round"/>` : ''}</g></g>`;
+}
+function moisSym(m, x, y, size) {
+  const s = size / 24;
+  return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${f1(s)})"><path d="${m.d}" fill="${m.k}" fill-opacity="0.35" transform="translate(0 0.8)"/><path d="${m.d}" fill="${m.c}"/>${m.d2 ? `<path d="${m.d2}" fill="${m.c2}"/>` : ''}<path d="${m.x}" fill="none" stroke="${m.k}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+}
+function rareteSym(r, x, y, size) {
+  const s = size / 24;
+  let body;
+  if (r.id === 'full-art') body = `<rect x="1" y="1" width="22" height="22" rx="5" fill="#3A2E22"/><path d="M12 4.8l2.1 4.3 4.7.7-3.4 3.3.8 4.7L12 15.6l-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="#F2D68A"/>`;
+  else if (r.id === 'holo') body = `<circle cx="12" cy="12" r="11.5" fill="#8E98CF"/><path d="M12 4.8l2.1 4.3 4.7.7-3.4 3.3.8 4.7L12 15.6l-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="#FFFFFF"/>`;
+  else if (r.id === 'secrete') body = `<circle cx="12" cy="12" r="11.5" fill="#D9B864"/><path d="M12 4.8l2.1 4.3 4.7.7-3.4 3.3.8 4.7L12 15.6l-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="#FFFFFF"/>`;
+  else body = `<path d="${GLYPHS[r.glyph]}" fill="#2C241B" transform="${r.glyph === 'dot' ? 'translate(12 12) scale(1.25) translate(-12 -12)' : ''}"/>`;
+  return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${f1(s)})">${body}</g>`;
+}
+function promoSym(x, y, size) {
+  const s = size / 24;
+  return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${f1(s)})"><circle cx="12" cy="12" r="11" fill="#E8C46A"/><path d="M12 5.2l2 4.1 4.5.6-3.3 3.1.8 4.5-4-2.2-4 2.2.8-4.5-3.3-3.1 4.5-.6z" fill="#6A2F45"/></g>`;
+}
+function bordure(secrete, p) {
+  if (secrete) return `<defs><pattern id="${p}semis" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M8 4l1.2 2.8L12 8l-2.8 1.2L8 12l-1.2-2.8L4 8l2.8-1.2z" fill="#FFF6D6" fill-opacity="0.75"/><path d="M26 22l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" fill="#FFFFFF" fill-opacity="0.6"/><circle cx="28" cy="7" r="1" fill="#FFF6D6" fill-opacity="0.7"/><circle cx="9" cy="28" r="0.8" fill="#FFFFFF" fill-opacity="0.6"/></pattern></defs><rect x="-24" y="-24" width="552" height="752" fill="#E2BE5C"/><rect x="-24" y="-24" width="552" height="752" fill="url(#${p}semis)"/>`;
+  return `<defs><pattern id="${p}hach" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="7" fill="#FFFFFF" fill-opacity="0.14"/></pattern></defs><rect x="-24" y="-24" width="552" height="752" fill="#F2D68A"/><rect x="-24" y="-24" width="552" height="752" fill="url(#${p}hach)"/>`;
+}
+function motifDefs(motif, c, a, id) {
+  const f = `fill="${c}" fill-opacity="${a}"`;
+  switch (motif) {
+    case 'vichy': return `<pattern id="${id}" width="24" height="24" patternUnits="userSpaceOnUse" x="22" y="22"><rect width="12" height="24" ${f}/><rect width="24" height="12" ${f}/></pattern>`;
+    case 'confettis': return `<pattern id="${id}" width="26" height="26" patternUnits="userSpaceOnUse" x="22" y="22"><circle cx="6.5" cy="7.8" r="2.5" ${f}/><circle cx="18.2" cy="19.5" r="3.4" fill="#E5A93C" fill-opacity="${f1(a * 0.9)}"/></pattern>`;
+    case 'tricot': return `<pattern id="${id}" width="18" height="18" patternUnits="userSpaceOnUse" x="22" y="22"><path d="M0 0H18L9 9Z" ${f}/></pattern>`;
+    case 'zigzag': return `<pattern id="${id}" width="16" height="16" patternUnits="userSpaceOnUse" x="22" y="22"><path d="M0 0H16V8L8 0L0 8Z" ${f}/></pattern>`;
+    case 'pois': return `<pattern id="${id}" width="22" height="22" patternUnits="userSpaceOnUse" x="22" y="22"><circle cx="0" cy="0" r="2.6" ${f}/><circle cx="22" cy="0" r="2.6" ${f}/><circle cx="0" cy="22" r="2.6" ${f}/><circle cx="22" cy="22" r="2.6" ${f}/><circle cx="11" cy="11" r="2.6" ${f}/></pattern>`;
+    case 'rayures': return `<pattern id="${id}" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="14" ${f}/></pattern>`;
+    case 'quadrillage': return `<pattern id="${id}" width="14" height="14" patternUnits="userSpaceOnUse" x="22" y="22"><path d="M0 0.5H14M0.5 0V14" stroke="${c}" stroke-opacity="${a}" stroke-width="1"/></pattern>`;
+    default: return '';
+  }
+}
+let RAYONS = null, CARTE = null;
+function motifShapes(motif, c, a, id) {
+  if (motif === 'carte') {
+    if (!CARTE) { CARTE = ''; for (let r = 11; r < 1100; r += 11) CARTE += `<circle cx="114" cy="814" r="${r}"/>`; }
+    return `<g fill="none" stroke="${c}" stroke-opacity="${a}" stroke-width="1.5">${CARTE}</g>`;
+  }
+  if (motif === 'rayons') {
+    if (!RAYONS) { const cx = 252, cy = 748, R = 1200; RAYONS = ''; for (let i = 0; i < 30; i++) { const a0 = (i * 12) * Math.PI / 180, a1 = (i * 12 + 6) * Math.PI / 180; RAYONS += `M${cx} ${cy}L${f1(cx + R * Math.cos(a0))} ${f1(cy + R * Math.sin(a0))}L${f1(cx + R * Math.cos(a1))} ${f1(cy + R * Math.sin(a1))}Z`; } }
+    return `<path d="${RAYONS}" fill="${c}" fill-opacity="${a}"/>`;
+  }
+  return `<rect x="22" y="22" width="460" height="660" fill="url(#${id})"/>`;
+}
+function fondInterieur(theme, vif, p, contenu) {
+  // contenu : remplace le motif (image pleine carte)
+  const a = MOTIF_ALPHA[theme.motif][vif ? 1 : 0];
+  return `<defs><clipPath id="${p}int"><rect x="22" y="22" width="460" height="660" rx="10"/></clipPath>${contenu ? '' : motifDefs(theme.motif, theme.c, a, p + 'm')}</defs>` +
+    `<rect x="20.5" y="23" width="463" height="663" rx="11.5" fill="#785008" fill-opacity="0.28"/>` +
+    `<rect x="21.25" y="21.25" width="461.5" height="661.5" rx="10.75" fill="none" stroke="#C9A24C" stroke-width="1.5"/>` +
+    `<g clip-path="url(#${p}int)"><rect x="22" y="22" width="460" height="660" fill="${tint(theme.c, 0.85)}"/>${contenu || motifShapes(theme.motif, theme.c, a, p + 'm')}</g>`;
+}
+const FILTRES = {
+  doux: { nom: 'Adouci', svg: '<feColorMatrix type="saturate" values="0.78"/><feComponentTransfer><feFuncR type="linear" slope="0.88" intercept="0.08"/><feFuncG type="linear" slope="0.88" intercept="0.075"/><feFuncB type="linear" slope="0.86" intercept="0.065"/></feComponentTransfer>' },
+  chaud: { nom: 'Chaud rétro', svg: '<feColorMatrix type="saturate" values="0.85"/><feColorMatrix type="matrix" values="1.04 0.04 0 0 0.03  0 0.98 0.02 0 0.025  0 0.04 0.82 0 0.03  0 0 0 1 0"/>' },
+  sepia: { nom: 'Sépia', svg: '<feColorMatrix type="matrix" values="0.45 0.60 0.14 0 0.04  0.36 0.56 0.13 0 0.03  0.27 0.44 0.12 0 0.02  0 0 0 1 0"/>' },
+  nb: { nom: 'Noir et blanc', svg: '<feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="0.92" intercept="0.05"/><feFuncG type="linear" slope="0.92" intercept="0.05"/><feFuncB type="linear" slope="0.92" intercept="0.05"/></feComponentTransfer>' }
+};
+function imageDans(img, win, p, theme, opts) {
+  opts = opts || {};
+  const id = p + (opts.id || 'img');
+  if (!img || !img.data) {
+    const c = theme ? theme.c : '#BDB3A8';
+    const cx = win.x + win.w / 2, cy = win.y + win.h / 2;
+    return `<rect x="${win.x}" y="${win.y}" width="${win.w}" height="${win.h}"${win.rx ? ` rx="${win.rx}"` : ''} fill="${tint(c, 0.72)}"/>` +
+      (opts.mini ? '' : `<g transform="translate(${cx - 23} ${cy - 40}) scale(1.9)"><path d="${GLYPHS.image}" fill="none" stroke="${shade(c, 0.35)}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>` +
+        T(cx, cy + 30, opts.placeholder || 'Ajoute une image', fnt('N', 700, 16), shade(c, 0.45), { anchor: 'middle' }));
+  }
+  const zoom = img.zoom || 1;
+  const fl = FILTRES[img.filtre] ? `<filter id="${id}f" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">${FILTRES[img.filtre].svg}</filter>` : '';
+  const s = Math.max(win.w / img.w, win.h / img.h) * zoom;
+  const iw = img.w * s, ih = img.h * s;
+  const x = win.x + win.w / 2 - iw / 2 + (img.ox || 0) * win.w;
+  const y = win.y + win.h / 2 - ih / 2 + (img.oy || 0) * win.h;
+  return `<defs><clipPath id="${id}"><rect x="${win.x}" y="${win.y}" width="${win.w}" height="${win.h}"${win.rx ? ` rx="${win.rx}"` : ''}/></clipPath>${fl}</defs><g clip-path="url(#${id})"><rect x="${win.x}" y="${win.y}" width="${win.w}" height="${win.h}" fill="#FFFFFF"/><image${fl ? ` filter="url(#${id}f)"` : ''} href="${img.data}" x="${f1(x)}" y="${f1(y)}" width="${f1(iw)}" height="${f1(ih)}" preserveAspectRatio="none"/></g>`;
+}
+function cadre(x, y, w, h, b) {
+  b = b || 6;
+  const inner = `M${x + b} ${y + b}V${y + h - b}H${x + w - b}V${y + b}Z`;
+  return `<path d="M${x - 1.5} ${y + 1.5}H${x + w + 1.5}V${y + h + 4.5}H${x - 1.5}Z ${inner}" fill="#5A3C0A" fill-opacity="0.22" fill-rule="evenodd"/>` +
+    `<path d="M${x - 1.5} ${y - 1.5}H${x + w + 1.5}V${y + h + 1.5}H${x - 1.5}Z ${inner}" fill="#A98436" fill-rule="evenodd"/>` +
+    `<path d="M${x} ${y}H${x + w}V${y + h}H${x}Z ${inner}" fill="#D8B65E" fill-rule="evenodd"/>` +
+    `<rect x="${x + b + 0.75}" y="${y + b + 0.75}" width="${w - 2 * b - 1.5}" height="${h - 2 * b - 1.5}" fill="none" stroke="#F7E3A6" stroke-width="1.5"/>`;
+}
+function bandeauPromo(box, p) {
+  const cx = box.x + box.w - 39, cy = box.y + 31;
+  return `<defs><clipPath id="${p}pr"><rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}"/></clipPath></defs><g clip-path="url(#${p}pr)"><g transform="translate(${cx} ${cy}) rotate(38)"><rect x="-85" y="-10" width="170" height="26" fill="#2A0E18" fill-opacity="0.3"/><rect x="-85" y="-13" width="170" height="26" fill="#6A2F45"/><path d="M-85 -12.25H85M-85 12.25H85" stroke="#E8C46A" stroke-width="1.5"/>${T(0, 5.2, 'PROMO', fnt('F', 700, 15, false, 3), '#FFE7A8', { anchor: 'middle' })}</g></g>`;
+}
+function plaqueInfos(text, cx, y, maxW) {
+  const r = fitLine(text, fnt('N', 800, 12.5, true), 12.5, 10, maxW - 44);
+  const w = Math.min(maxW, width(text, r.f) + 44), x = cx - w / 2, h = 24, n = 10;
+  return {
+    svg: `<path d="M${f1(x + n)} ${y + 1}H${f1(x + w - n)}L${f1(x + w)} ${y + h / 2 + 1}L${f1(x + w - n)} ${y + h + 1}H${f1(x + n)}L${f1(x)} ${y + h / 2 + 1}Z" fill="#5A3C0A" fill-opacity="0.18"/><path d="M${f1(x + n)} ${y}H${f1(x + w - n)}L${f1(x + w)} ${y + h / 2}L${f1(x + w - n)} ${y + h}H${f1(x + n)}L${f1(x)} ${y + h / 2}Z" fill="#E6C676"/><path d="M${f1(x + n)} ${y + 0.75}H${f1(x + w - n)}" stroke="#F7E3A6" stroke-width="1.5"/><path d="M${f1(x + n)} ${y + h - 0.75}H${f1(x + w - n)}" stroke="#B9944A" stroke-width="1.5"/>` + T(cx, y + 16.3, text, r.f, '#4F3C1F', { anchor: 'middle' }),
+    ok: r.ok
+  };
+}
+function plaqueStade(label, x, y) {
+  const f = fnt('N', 900, 11.5, false, 0.9);
+  const w = width(label, f) + 18, h = 21;
+  return { w, svg: `<path d="M${x + 4} ${y + 1.5}H${f1(x + w - 10.5)}A10.5 10.5 0 0 1 ${f1(x + w - 10.5)} ${y + h + 1.5}H${x + 4}A4 4 0 0 1 ${x} ${y + h - 2.5}V${y + 5.5}A4 4 0 0 1 ${x + 4} ${y + 1.5}Z" fill="#785008" fill-opacity="0.25"/><path d="M${x + 4} ${y}H${f1(x + w - 10.5)}A10.5 10.5 0 0 1 ${f1(x + w - 10.5)} ${y + h}H${x + 4}A4 4 0 0 1 ${x} ${y + h - 4}V${y + 4}A4 4 0 0 1 ${x + 4} ${y}Z" fill="#FFF8E6" stroke="#CDB27A" stroke-width="1"/>` + T(x + 8, y + 14.6, label, f, '#5E4A2C') };
+}
+const ICONS = {
+  objet: '<path d="M4 9h16v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="#FFF8EC"/><path d="M3 6.5h18V9H3z" fill="#DDE8DA"/><path d="M12 6.5V21M12 6.5C10 3 6.5 3.5 7 5.5c.3 1 2.5 1 5 1M12 6.5c2-3.5 5.5-3 5-1-.3 1-2.5 1-5 1" stroke="#5E7F5A" stroke-width="1.6" fill="none" stroke-linecap="round"/>',
+  lieu: '<path d="M12 2.5a7 7 0 0 0-7 7c0 5 7 12 7 12s7-7 7-12a7 7 0 0 0-7-7z" fill="#FFF8EC"/><circle cx="12" cy="9.5" r="2.6" fill="#9C4A26"/>',
+  personnage: '<circle cx="12" cy="8" r="4.2" fill="#FFF8EC"/><path d="M4 20.5c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5z" fill="#FFF8EC"/>',
+  citation: `<path d="${GLYPHS.quote}" fill="#FFF8EC"/>`
+};
+function etiquette(label, c, icon, x, y) {
+  const f = fnt('N', 900, 12, false, 1.2);
+  const left = icon ? 29 : 12, w = left + width(label, f) + 13, h = 24;
+  return { w, svg: `<path d="M${x + 4} ${y + 1.5}H${f1(x + w - 12)}A12 12 0 0 1 ${f1(x + w - 12)} ${y + h + 1.5}H${x + 4}A4 4 0 0 1 ${x} ${y + h - 2.5}V${y + 5.5}A4 4 0 0 1 ${x + 4} ${y + 1.5}Z" fill="#000000" fill-opacity="0.22"/><path d="M${x + 4} ${y}H${f1(x + w - 12)}A12 12 0 0 1 ${f1(x + w - 12)} ${y + h}H${x + 4}A4 4 0 0 1 ${x} ${y + h - 4}V${y + 4}A4 4 0 0 1 ${x + 4} ${y}Z" fill="${c}"/>${icon ? `<g transform="translate(${x + 9} ${y + 5}) scale(0.58)">${ICONS[icon]}</g>` : ''}` + T(x + left, y + 16.3, label, f, '#FFF8EC') };
+}
+function nomTexte(x, y, text, f, ink, rare, theme, anchor) {
+  const o = anchor ? { anchor } : {};
+  if (rare) return T(x, y + 2, text, f, rgba(theme.k, 0.4), o) + T(x, y - 1, text, f, '#FFFFFF', o) + T(x, y, text, f, ink, o);
+  return T(x, y + 1.5, text, f, '#FFFFFF', Object.assign({ opacity: 0.75 }, o)) + T(x, y, text, f, ink, o);
+}
+
+// ================= Symboles de collection =================
+// Les 12 symboles des mois, 8 icônes de thèmes et des dessins en plus, sur une grille de 24.
+// d : forme (couleur c, ombre k) · d2, d3 : détails (c2, c3) · x : traits foncés · h : reflet blanc.
+const rond = (cx, cy, r) => `M${f1(cx - r)} ${f1(cy)}a${r} ${r} 0 1 0 ${f1(2 * r)} 0a${r} ${r} 0 1 0 ${f1(-2 * r)} 0z`;
+const SYM_PLUS = [
+  { id: 'coeur', nom: 'Cœur', c: '#E0607E', k: '#9A3B55', d: 'M12 20.6C6.8 16.6 3 13.5 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.8 0 3.3 1 4.3 2.5 1-1.5 2.5-2.5 4.3-2.5C18.9 4.5 21 6.6 21 9.3c0 4.2-3.8 7.3-9 11.3z', h: 'M6.4 8.8c.3-1.2 1.2-2 2.3-2.2' },
+  { id: 'lune', nom: 'Lune', c: '#F4E3A1', k: '#B08A2E', d: 'M14.6 3.2A8.8 8.8 0 1 0 21 15.4 7.2 7.2 0 0 1 14.6 3.2z', c2: '#F2C94C', d2: 'M19.2 3.4l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z' },
+  { id: 'gateau', nom: 'Gâteau', c: '#F2B6C6', k: '#A8556F', d: 'M4 13h16v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M6.5 9h11v4h-11z', c2: '#E8C46A', d2: 'M11.25 4.6h1.5V9h-1.5z M12 1.4c.9 1.1 1.2 1.8 0 2.7-1.2-.9-.9-1.6 0-2.7z', x: 'M4 16c1.3 1.1 2.7 1.1 4 0s2.7-1.1 4 0 2.7 1.1 4 0 2.7-1.1 4 0 M6.5 11.3c1.1.8 2.2.8 3.3 0s2.2-.8 3.3 0 2.2.8 3.3 0' },
+  { id: 'sapin', nom: 'Sapin', c: '#4F8A5B', k: '#2E5E3A', d: 'M12 2.2l5.2 6.3h-2.6l4.2 5.2h-2.8L20.4 19H3.6l4.4-5.3H5.2l4.2-5.2H6.8z', c2: '#8A5A32', d2: 'M10.6 19h2.8v3.2h-2.8z', c3: '#E0604A', d3: rond(9.6, 11.9, 0.95) + rond(14.6, 11.4, 0.95) + rond(8.4, 16.8, 0.95) + rond(12.6, 17.2, 0.95) + rond(16.2, 16.4, 0.95) },
+  { id: 'photo', nom: 'Appareil photo', c: '#5C6BC0', k: '#353F8A', d: 'M3 8.6a2 2 0 0 1 2-2h2.5l1.5-2.1h6l1.5 2.1H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', c2: '#E4ECF7', d2: rond(12, 13.2, 4.4), c3: '#353F8A', d3: rond(12, 13.2, 2.3) + 'M17.4 8.3h1.8v1.5h-1.8z', h: 'M10.5 12c.3-.6.8-.9 1.4-1' },
+  { id: 'vague', nom: 'Vague', c: '#5BB5C9', k: '#2E7D8F', d: 'M2 12.8c2.5 0 2.5-2.2 5-2.2s2.5 2.2 5 2.2 2.5-2.2 5-2.2 2.5 2.2 5 2.2V20a1.2 1.2 0 0 1-1.2 1.2H3.2A1.2 1.2 0 0 1 2 20z', c2: '#F2C94C', d2: rond(17, 5.6, 3), h: 'M4 16.6c1.6 0 1.6-1 3.2-1s1.6 1 3.2 1 1.6-1 3.2-1 1.6 1 3.2 1 1.6-1 3.2-1' },
+  { id: 'montagne', nom: 'Montagne', c: '#8FA3B8', k: '#4E627A', d: 'M1.6 20.2L9 7.4l4.1 6.4 2.5-3.5 6.8 9.9z', c2: '#FFFFFF', d2: 'M9 7.4l2.2 3.4-1.3-.7-.9 1.2-.9-1.2-1.3.7z M15.6 10.3l1.7 2.4-1-.5-.7.9-.7-.9-.9.5z' },
+  { id: 'note', nom: 'Musique', c: '#B79BDB', k: '#6E4FA0', d: 'M9.2 5.6l10-2.6v12a2.9 2.9 0 1 1-1.8-2.7V7.5l-6.4 1.7v9a2.9 2.9 0 1 1-1.8-2.7z' },
+  { id: 'fleur', nom: 'Fleur', c: '#F29BB6', k: '#A8556F', d: [-90, -18, 54, 126, 198].map(a => rond(12 + 4.4 * Math.cos(a * Math.PI / 180), 10.5 + 4.4 * Math.sin(a * Math.PI / 180), 3.5)).join(''), c2: '#F2C94C', d2: rond(12, 10.5, 2.3), c3: '#6F9E5B', d3: 'M11.4 15.6h1.2v6.2h-1.2z M12 19.8c1.3-2 3.2-2.6 4.6-2.2-.6 1.7-2.6 2.6-4.6 2.2z' },
+  { id: 'cadeau', nom: 'Cadeau', c: '#E0604A', k: '#9A3B2E', d: 'M4 10.2h16v9.8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z M3 6.8h18v3.6H3z', c2: '#F2C94C', d2: 'M11 6.8h2V21h-2z M12 6.8c-1.6-3.2-5.2-3.8-5.2-1.6 0 1.3 2.5 1.6 5.2 1.6z M12 6.8c1.6-3.2 5.2-3.8 5.2-1.6 0 1.3-2.5 1.6-5.2 1.6z' },
+  { id: 'verre', nom: 'Verre', c: '#E9D9E6', k: '#8A6A80', d: 'M6.8 2.8h10.4l-.5 5.6A4.7 4.7 0 0 1 12 12.6a4.7 4.7 0 0 1-4.7-4.2z M11.2 12.4h1.6v6.4h-1.6z M7.8 18.6h8.4a.9.9 0 0 1 0 1.8H7.8a.9.9 0 0 1 0-1.8z', c2: '#B5394A', d2: 'M7.3 6.2h9.4l-.2 2.1A4.5 4.5 0 0 1 12 12.2a4.5 4.5 0 0 1-4.5-3.9z', h: 'M8.7 4.4l.3 3.2' }
+];
+const SYMBOLES = [];
+SYM_PLUS.forEach(s => SYMBOLES.push(Object.assign({ groupe: 'dessins' }, s)));
+MOIS.forEach((m, i) => SYMBOLES.push(Object.assign({}, m, { id: 'm' + pad(i + 1, 2), nom: m.label, groupe: 'mois' })));
+THEMES.filter(t => t.id !== 'quotidien').forEach(t => SYMBOLES.push({ id: 't-' + t.id, nom: t.nom, glyph: t.glyph, c: t.c, k: t.k, groupe: 'themes' }));
+const SYM = {}; SYMBOLES.forEach(s => { SYM[s.id] = s; });
+// Dessine un symbole (de la liste, d'un mois, ou une image importée) dans un carré de « size ».
+function symbole(s, x, y, size) {
+  if (!s) return '';
+  if (s.image) return `<image href="${esc(s.image)}" x="${f1(x)}" y="${f1(y)}" width="${f1(size)}" height="${f1(size)}" preserveAspectRatio="xMidYMid meet"/>`;
+  const d = s.glyph ? GLYPHS[s.glyph] : s.d;
+  let b = `<path d="${d}" fill="${s.k}" fill-opacity="0.35" transform="translate(0 0.8)"/><path d="${d}" fill="${s.c}"/>`;
+  if (s.d2) b += `<path d="${s.d2}" fill="${s.c2}"/>`;
+  if (s.d3) b += `<path d="${s.d3}" fill="${s.c3}"/>`;
+  if (s.x) b += `<path d="${s.x}" fill="none" stroke="${s.k}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (s.h) b += `<path d="${s.h}" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="round"/>`;
+  return `<g transform="translate(${f1(x)} ${f1(y)}) scale(${f1(size / 24)})">${b}</g>`;
+}
+
+// ================= Numérotation =================
+const MOIS_COURT = ['JANV.', 'FÉVR.', 'MARS', 'AVR.', 'MAI', 'JUIN', 'JUIL.', 'AOÛT', 'SEPT.', 'OCT.', 'NOV.', 'DÉC.'];
+// Libellé d'une série sur les cartes : le mois et l'année (ex. « NOV. 2026 »).
+function libelleSerie(annee, mois) { return MOIS_COURT[mois - 1] + ' ' + annee; }
+// cartes : liste ordonnée d'une série ; renvoie { id: texte du numéro }
+function numeros(cartes, serie, promos) {
+  promos = promos || {};
+  const normales = cartes.filter(c => c.categorie !== 'theme' && !c.promo && c.rarete !== 'secrete');
+  const total = normales.length;
+  const res = {};
+  let n = 0;
+  normales.forEach(c => { n++; res[c.id] = `${serie} · ${pad(n, 3)}/${pad(total, 3)}`; });
+  cartes.filter(c => c.categorie !== 'theme' && !c.promo && c.rarete === 'secrete').forEach(c => { n++; res[c.id] = `${serie} · ${pad(n, 3)}/${pad(total, 3)}`; });
+  cartes.filter(c => c.promo && c.categorie !== 'theme').forEach(c => { res[c.id] = `PROMO ${pad(promos[c.id] || 1, 2)}`; });
+  cartes.filter(c => c.categorie === 'theme').forEach(c => { res[c.id] = `T${pad((TH[c.theme] || THEMES[0]).index + 1, 2)}/09`; });
+  return res;
+}
+
+// ================= Pied de carte =================
+function pied(card, ctx, x0, w, base, theme, ink) {
+  const C = CATS[card.categorie];
+  const k = C.atout ? C.fonce : theme.k;
+  let s = T(x0, base, 'MÉMODEX', fnt('F', 700, 12, false, 1.7), card.categorie === 'moment' ? shade(theme.k, 0.05) : k);
+  const right = x0 + w;
+  if (card.categorie === 'theme') return s + T(right, base, 'Hors série · carte bonus', fnt('N', 800, 12), theme.k, { anchor: 'end' });
+  const num = ctx.numero || '';
+  if (card.promo) {
+    const f = fnt('F', 700, 11.5, false, 0.9);
+    const tw = width(num, f), pw = tw + 26;
+    const rx = right - 18 - pw;
+    s += `<rect x="${f1(rx)}" y="${base - 12.5}" width="${f1(pw)}" height="17" rx="8.5" fill="#6A2F45"/>` + promoSym(rx + 3, base - 10.5, 13) + T(rx + 20, base - 0.3, num, f, '#FFE7A8');
+  } else {
+    const f = fnt('N', 800, 12);
+    const tw = width(num, f);
+    s += T(right - 18, base, num, f, ink, { anchor: 'end' });
+    s += symbole(ctx.symbole || MOIS[(ctx.mois || 11) - 1], right - 18 - tw - 20, base - 12, 15);
+  }
+  if (card.rarete && RAR[card.rarete]) s += rareteSym(RAR[card.rarete], right - 13, base - 11, 13);
+  return s;
+}
+
+// ================= Zone talent + capacités =================
+function zoneCapacites(card, theme, ink, x0, w, top, maxH, divider) {
+  const items = [];
+  if (card.talent && card.talent.actif) items.push({ type: 'talent', nom: card.talent.nom || '', texte: card.talent.texte || '' });
+  (card.capacites || []).forEach(cp => { if (cp && (cp.nom || cp.texte || (cp.cout && cp.cout.length))) items.push({ type: 'cap', nom: cp.nom || '', texte: cp.texte || '', valeur: cp.valeur || '', cout: cp.cout || [] }); });
+  if (!items.length) return { svg: '', h: 0, ok: true };
+  let best = null;
+  for (let s = 16.5; s >= 13; s -= 0.5) {
+    const ns = Math.max(17, Math.min(23, 23 * s / 16.5));
+    const tf = fnt('N', 500, s);
+    let h = 0, ok = true;
+    const lay = items.map((it, i) => {
+      const lines = it.texte ? wrap(it.texte, tf, w) : [];
+      if (lines.length > 3) ok = false;
+      const head = it.type === 'talent' ? 26 : 30;
+      const ih = head + lines.length * s * 1.28 + (lines.length ? 4 : 0) + 8;
+      const r = { it, lines, head, ih, y: top + h + (i ? 10 : 0) };
+      h += ih + (i ? 10 : 0);
+      return r;
+    });
+    best = { s, ns, tf, lay, h, ok: ok && h <= maxH };
+    if (best.ok) break;
+  }
+  const { s, ns, tf, lay } = best;
+  let svg = '';
+  lay.forEach((L, i) => {
+    const it = L.it, y = L.y;
+    if (i) svg += `<path d="M${x0} ${f1(y - 5)}H${x0 + w}" stroke="${divider}" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"/>`;
+    if (it.type === 'talent') {
+      svg += `<rect x="${x0}" y="${f1(y + 4.5)}" width="74" height="20" rx="10" fill="#5A1E14" fill-opacity="0.35"/><rect x="${x0}" y="${f1(y + 3)}" width="74" height="20" rx="10" fill="#9A3B2E"/>` + T(x0 + 37, y + 17, 'TALENT', fnt('N', 900, 11, false, 0.9), '#FFF8EC', { anchor: 'middle' });
+      const r = fitLine(it.nom, fnt('F', 600, ns), ns, 14, w - 86);
+      svg += T(x0 + 84, y + 20, it.nom, r.f, '#9A3B2E');
+    } else {
+      const n = it.cout.length, cw = Math.max(80, n * 27);
+      it.cout.forEach((tid, j) => { const t = TH[tid] || TH.quotidien; svg += badge(t, x0 + j * 27, y + 2, 25); });
+      const vf = fnt('F', 700, 26), vw = width(it.valeur, vf);
+      svg += T(x0 + w, y + 24, it.valeur, vf, ink, { anchor: 'end' });
+      const nx = x0 + (n ? cw + 10 : 0);
+      const r = fitLine(it.nom, fnt('F', 600, ns), ns, 14, x0 + w - vw - 10 - nx);
+      svg += T(nx, y + 22, it.nom, r.f, ink);
+    }
+    if (L.lines.length) svg += TL(x0, y + L.head + s * 0.95, L.lines, tf, ink, 1.28);
+  });
+  return { svg, h: best.h, ok: best.ok };
+}
+function stats(card, theme, ink, x0, w, y, divider, withLine) {
+  const cols = [x0 + w / 6, x0 + w / 2, x0 + 5 * w / 6];
+  const lab = fnt('N', 900, 11, false, 0.77), vf = fnt('F', 600, 17);
+  let s = withLine ? `<path d="M${x0} ${y + 0.75}H${x0 + w}" stroke="${divider}" stroke-width="1.5"/>` : '';
+  const labels = ['FAIBLESSE', 'RÉSISTANCE', 'RETRAITE'];
+  labels.forEach((l, i) => { s += T(cols[i], y + 14, l, lab, theme.k, { anchor: 'middle' }); });
+  const valeur = (v, cx) => {
+    if (!v || !v.theme) return T(cx, y + 37, '—', vf, ink, { anchor: 'middle' });
+    const t = TH[v.theme] || TH.quotidien, tw = width(v.valeur || '', vf), tot = 22 + 4 + tw, sx = cx - tot / 2;
+    return badge(t, sx, y + 20, 22) + T(sx + 26, y + 37, v.valeur || '', vf, ink);
+  };
+  s += valeur(card.faiblesse, cols[0]) + valeur(card.resistance, cols[1]);
+  const n = Math.max(0, Math.min(5, +card.retraite || 0));
+  if (!n) s += T(cols[2], y + 37, '—', vf, ink, { anchor: 'middle' });
+  else { const tot = n * 22 + (n - 1) * 2, sx = cols[2] - tot / 2; for (let i = 0; i < n; i++) s += badge(TH.quotidien, sx + i * 24, y + 20, 22); }
+  return s;
+}
+
+// ================= Rendu d'une carte =================
+// card : données ; ctx : { numero, mois, p (préfixe d'ids), vignette: {image, nom} }
+function renderCard(card, ctx) {
+  ctx = ctx || {};
+  const p = ctx.p || 'c';
+  const warn = [];
+  const cat = card.categorie || 'moment';
+  const theme = TH[card.theme] || THEMES[0];
+  const fullArt = (card.rarete === 'full-art' || card.rarete === 'secrete') && cat !== 'theme';
+  const rare = card.rarete === 'rare';
+  const vif = rare || cat === 'theme' || (cat === 'citation' && fullArt);
+  const ink = theme.ink;
+  const divider = tint(shade(theme.c, 0.12), 0.25);
+  let out = bordure(card.rarete === 'secrete' && cat !== 'theme', p);
+
+  // ---------- Carte thème ----------
+  if (cat === 'theme') {
+    out += fondInterieur(theme, true, p);
+    out += etiquette('CARTE THÈME', theme.k, null, 38, 34).svg;
+    out += T(466, 51, ctx.numero || '', fnt('N', 900, 12, false, 0.7), theme.k, { anchor: 'end' });
+    const nf = fitLine(theme.nom, fnt('F', 700, 46), 46, 28, 420);
+    out += T(252, 120.5, theme.nom, nf.f, rgba(theme.k, 0.4), { anchor: 'middle' }) + T(252, 117.5, theme.nom, nf.f, '#FFFFFF', { anchor: 'middle' }) + T(252, 118, theme.nom, nf.f, ink, { anchor: 'middle' });
+    out += `<circle cx="252" cy="318" r="180" fill="#FFFFFF" fill-opacity="0.12"/><circle cx="252" cy="318" r="164" fill="#FFFFFF" fill-opacity="0.22"/><circle cx="252" cy="318" r="150" fill="#FFFFFF" fill-opacity="0.45"/>`;
+    out += badge(theme, 134, 200, 236);
+    const devise = card.devise != null && card.devise !== '' ? card.devise : theme.devise;
+    const df = fitBlock('« ' + devise + ' »', fnt('N', 700, 20, true), 20, 15, 400, 2, 1.25);
+    if (!df.ok) warn.push('devise');
+    const boxH = df.lines.length * df.f.size * 1.25 + 36;
+    const by = 624 - boxH;
+    out += `<rect x="38.75" y="${f1(by)}" width="426.5" height="${f1(boxH)}" rx="10" fill="#FFFCF6" fill-opacity="0.9" stroke="${rgba(theme.c, 0.5)}" stroke-width="1.5"/>`;
+    out += TL(252, by + 12 + df.f.size, df.lines, df.f, ink, 1.25, { anchor: 'middle' });
+    out += T(252, by + boxH - 11, theme.contenu, fnt('N', 700, 13), theme.k, { anchor: 'middle' });
+    out += pied(card, ctx, 38, 428, 671.5, theme, ink);
+    return { svg: out, warn, fen: null };
+  }
+
+  // ---------- Moment ----------
+  if (cat === 'moment') {
+    const evo = card.stade === 'evolution-1' || card.stade === 'evolution-2';
+    if (fullArt) out += fondInterieur(theme, false, p, imageDans(card.image, { x: 22, y: 22, w: 460, h: 660 }, p, theme, { placeholder: 'Ajoute une image (pleine carte)' }));
+    else out += fondInterieur(theme, vif, p);
+    // image + cadre
+    let extra = 0, bas = 0;
+    if (!fullArt && card.imageAuto) {
+      const z0 = zoneCapacites(card, theme, ink, 37, 430, 357, 196, divider);
+      bas = card.petitePhrase ? 0 : 48;
+      extra = Math.max(0, Math.floor(196 - z0.h - (z0.h ? 2 : -4))) + bas;
+    }
+    const fenM = { x: 43, y: 88, w: 418, h: 238 + extra };
+    if (!fullArt) {
+      out += imageDans(card.image, fenM, p, theme);
+      out += cadre(37, 82, 430, 250 + extra);
+      if (card.promo) out += bandeauPromo(fenM, p);
+    }
+    // en-tête
+    const hx0 = fullArt ? 40 : 37, hx1 = fullArt ? 464 : 467;
+    const hy = fullArt ? 30 : 29, hh = evo ? 56 : 50;
+    if (fullArt && card.promo) out += bandeauPromo({ x: 22, y: 30 + hh, w: 460, h: 560 }, p);
+    if (fullArt) out += `<rect x="30" y="30" width="444" height="${hh}" rx="10" fill="#FFF8E6" fill-opacity="0.88" stroke="${rgba('#C9A24C', 0.7)}" stroke-width="1.5"/>`;
+    const cy = hy + hh / 2;
+    out += badge(theme, hx1 - 40, cy - 20, 40);
+    const psf = fnt('F', 700, 30), psw = width(card.ps || '', psf);
+    const psx = hx1 - 48;
+    out += T(psx, cy + 10.5, card.ps || '', psf, '#9A3B2E', { anchor: 'end' }) ;
+    const plf = fnt('N', 900, 12.5, false, 0.5), plw = width('PS', plf);
+    if (card.ps) out += T(psx - psw - 4 - plw, cy + 10, 'PS', plf, '#9A3B2E');
+    const nameRight = psx - psw - (card.ps ? plw + 14 : 6);
+    let nx;
+    if (evo) {
+      const vx = hx0 + (fullArt ? 0 : 0), vy = cy - 22;
+      const vimg = ctx.vignette && ctx.vignette.image;
+      out += imageDans(vimg, { x: vx + 3, y: vy + 3, w: 52, h: 38 }, p, theme, { id: 'vig', mini: true });
+      out += cadre(vx, vy, 58, 44, 3);
+      nx = vx + 58 + 9;
+      const lab = card.stade === 'evolution-1' ? 'ÉVOLUTION 1' : 'ÉVOLUTION 2';
+      const de = (ctx.vignette && ctx.vignette.nom) || card.evolueDeNom || '…';
+      const lf = fnt('N', 900, 10.5, false, 0.6), ef = fnt('N', 800, 10.5, true);
+      const lw = width(lab + ' · ', lf);
+      const er = fitLine('évolue de ' + de, ef, 10.5, 8, nameRight - nx - lw);
+      if (!er.ok) warn.push('evolueDe');
+      out += T(nx, cy - 8, lab + ' · ', lf, theme.k) + T(nx + lw, cy - 8, 'évolue de ' + de, er.f, theme.k);
+      const r = fitLine(card.nom || '', fnt('F', 700, 28), 28, 18, nameRight - nx);
+      if (!r.ok) warn.push('nom');
+      out += nomTexte(nx, cy + 18, card.nom || '', r.f, ink, rare, theme);
+    } else {
+      const pl = plaqueStade('BASE', hx0, cy - 11);
+      out += pl.svg;
+      nx = hx0 + pl.w + 9;
+      const r = fitLine(card.nom || '', fnt('F', 600, 31), 31, 20, nameRight - nx);
+      if (!r.ok) warn.push('nom');
+      out += nomTexte(nx, cy + 11, card.nom || '', r.f, ink, rare, theme);
+    }
+    if (!fullArt) {
+      if (card.infos) { const pi = plaqueInfos(card.infos, 252, 321 + extra, 380); if (!pi.ok) warn.push('infos'); out += pi.svg; }
+      const z = zoneCapacites(card, theme, ink, 37, 430, 357 + extra, 196 + bas - extra + 2, divider);
+      if (!z.ok) warn.push('capacites');
+      out += z.svg;
+      out += stats(card, theme, ink, 37, 430, 559 + bas, divider, true);
+      if (card.petitePhrase) {
+        const r = fitBlock(card.petitePhrase, fnt('N', 500, 14.5, true), 14.5, 11.5, 406, 2, 1.3);
+        if (!r.ok) warn.push('petitePhrase');
+        out += `<rect x="37.75" y="611.75" width="428.5" height="42.5" rx="4" fill="#FFFCF0" fill-opacity="0.85" stroke="${divider}" stroke-width="1.5"/><rect x="40.5" y="614.5" width="423" height="37" rx="2" fill="none" stroke="${tint(theme.c, 0.6)}" stroke-width="1"/>`;
+        const th = r.lines.length * r.f.size * 1.3;
+        out += TL(48, 633 - th / 2 + r.f.size * 0.95, r.lines, r.f, ink, 1.3);
+      }
+      out += pied(card, ctx, 37, 430, 671.5, theme, ink);
+    } else {
+      // bloc bas
+      const x0 = 42, w = 420;
+      const z = zoneCapacites(card, theme, ink, x0, w, 0, 210, divider);
+      if (!z.ok) warn.push('capacites');
+      const pp = card.petitePhrase ? fitBlock(card.petitePhrase, fnt('N', 500, 14, true), 14, 11.5, w, 2, 1.3) : null;
+      if (pp && !pp.ok) warn.push('petitePhrase');
+      const ppH = pp ? pp.lines.length * pp.f.size * 1.3 + 8 : 0;
+      const blockH = 8 + (z.h ? z.h + 6 : 0) + 46 + ppH + 24;
+      const top = 674 - blockH;
+      out += `<rect x="30" y="${f1(top)}" width="444" height="${f1(blockH)}" rx="10" fill="#FFF8E6" fill-opacity="0.9" stroke="${rgba('#C9A24C', 0.7)}" stroke-width="1.5"/>`;
+      if (z.h) { const zz = zoneCapacites(card, theme, ink, x0, w, top + 8, 210, divider); out += zz.svg; }
+      out += stats(card, theme, ink, x0, w, top + 8 + (z.h ? z.h + 6 : 0), divider, !!z.h);
+      if (pp) out += `<path d="M${x0} ${f1(674 - 24 - ppH + 1)}H${x0 + w}" stroke="${divider}" stroke-width="1"/>` + TL(x0, 674 - 24 - ppH + 5 + pp.f.size * 0.95, pp.lines, pp.f, ink, 1.3);
+      out += pied(card, ctx, x0, w, 674 - 9, theme, ink);
+      if (card.infos) {
+        const f = fitLine(card.infos, fnt('N', 800, 12.5, true), 12.5, 10, 400);
+        const tw = width(card.infos, f.f) + 24;
+        out += `<rect x="${f1(466 - tw)}" y="${f1(top - 30)}" width="${f1(tw)}" height="22" rx="11" fill="#2E2A3A" fill-opacity="0.72"/>` + T(466 - tw / 2, top - 15, card.infos, f.f, '#FFF3DA', { anchor: 'middle' });
+      }
+    }
+    return { svg: out, warn, fen: fullArt ? { x: 22, y: 22, w: 460, h: 660 } : fenM };
+  }
+
+  // ---------- Atouts : objet, lieu, personnage, citation ----------
+  return renderAtout(card, ctx, p, out, fullArt, rare, warn);
+}
+
+// Icône d'un sous-type d'atout (24 × 24), couleur fg, détails bg
+function iconeAtout(cat, fg, bg) {
+  if (cat === 'objet') return `<path d="M4 9.5h16v9.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="${fg}"/><path d="M3 6.5h18v3H3z" fill="${fg}"/><path d="M12 6.5V21" stroke="${bg}" stroke-width="2"/><path d="M12 6.5C10 3 6.5 3.5 7 5.5c.3 1 2.5 1 5 1M12 6.5c2-3.5 5.5-3 5-1-.3 1-2.5 1-5 1" stroke="${fg}" stroke-width="1.7" fill="none" stroke-linecap="round"/>`;
+  if (cat === 'lieu') return `<path d="M12 2.5a7 7 0 0 0-7 7c0 5 7 12 7 12s7-7 7-12a7 7 0 0 0-7-7z" fill="${fg}"/><circle cx="12" cy="9.5" r="2.7" fill="${bg}"/>`;
+  if (cat === 'personnage') return `<circle cx="12" cy="7.8" r="4.3" fill="${fg}"/><path d="M4 20.5c0-4.4 3.6-7.6 8-7.6s8 3.2 8 7.6z" fill="${fg}"/>`;
+  return `<path d="${GLYPHS.quote}" fill="${fg}"/>`;
+}
+
+function fondAtout(C, vif, p, contenu) {
+  const a = vif ? 0.75 : 0.55;
+  return `<defs><clipPath id="${p}int"><rect x="22" y="22" width="460" height="660" rx="10"/></clipPath><pattern id="${p}raie" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.2" height="6" fill="#FFFFFF" fill-opacity="${a}"/></pattern><pattern id="${p}raie2" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="1" height="7" fill="#FFFFFF" fill-opacity="0.16"/></pattern></defs>` +
+    `<rect x="20.5" y="23" width="463" height="663" rx="11.5" fill="#1E2830" fill-opacity="0.3"/>` +
+    `<rect x="21.25" y="21.25" width="461.5" height="661.5" rx="10.75" fill="none" stroke="#8E949C" stroke-width="1.5"/>` +
+    `<g clip-path="url(#${p}int)">` + (contenu || `<rect x="22" y="22" width="460" height="660" fill="${vif ? '#DDE2E7' : '#E6E9EC'}"/><rect x="22" y="22" width="460" height="660" fill="url(#${p}raie)"/><path d="M22 470 L482 230 V330 L22 570 Z" fill="#FFFFFF" fill-opacity="0.28"/><path d="M22 600 L482 360 V380 L22 620 Z" fill="#FFFFFF" fill-opacity="0.22"/>`) +
+    `</g>`;
+}
+// Bandeau de couleur du type : posé PAR-DESSUS l'image, qui semble sortir de dessous.
+function bandeauAtout(C, p) {
+  return `<g clip-path="url(#${p}int)"><path d="M22 22 H482 V104 L22 116 Z" fill="${C.c}"/><path d="M22 22 H482 V104 L22 116 Z" fill="url(#${p}raie2)"/><path d="M22 116 L482 104 V110 L22 122 Z" fill="${C.clair}"/></g>`;
+}
+
+function cadreArgent(x, y, w, h) {
+  return `<rect x="${x - 1.5}" y="${y + 1.5}" width="${w + 3}" height="${h + 3}" rx="12" fill="#1E2830" fill-opacity="0.25"/><rect x="${x - 1.5}" y="${y - 1.5}" width="${w + 3}" height="${h + 3}" rx="12" fill="#8E949C"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10.5" fill="#D3D8DE"/><path d="M${x + 10} ${y + 1.2}H${x + w - 10}" stroke="#F5F7F9" stroke-width="1.5" stroke-linecap="round"/>`;
+}
+
+function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
+  const cat = card.categorie, C = CATS[cat], isCit = cat === 'citation';
+  const ink = '#262B31', slate = '#4A525B';
+  const pleine = fullArt && !isCit;
+  const img = pleine ? imageDans(card.image, { x: 22, y: 22, w: 460, h: 660 }, p, { c: C.c }, { placeholder: 'Ajoute une image (pleine carte)' }) : null;
+  out += fondAtout(C, rare, p, img);
+  if (pleine && card.promo) out += bandeauPromo({ x: 22, y: 110, w: 460, h: 572 }, p);
+
+  // En-tête dans le bandeau (ajouté après l'image, avec le bandeau)
+  let entete = T(40, 46, 'ATOUT', fnt('N', 900, 12.5, false, 3), '#FFFFFF', { opacity: 0.88 });
+  const pf = fnt('N', 900, 11.5, false, 1.2), pw = 14 + 6 + width(C.label, pf) + 20;
+  entete += `<rect x="${f1(466 - pw)}" y="30.5" width="${f1(pw)}" height="23" rx="11.5" fill="${C.fonce}" fill-opacity="0.35"/><rect x="${f1(466 - pw)}" y="29" width="${f1(pw)}" height="23" rx="11.5" fill="#FFFFFF"/>` +
+    `<g transform="translate(${f1(466 - pw + 9)} 33.5) scale(0.6)">${iconeAtout(cat, C.c, '#FFFFFF')}</g>` + T(466 - pw + 29, 45, C.label, pf, C.c);
+  const nr = fitLine(card.nom || '', fnt('F', 600, 34), 34, 22, 426);
+  if (!nr.ok) warn.push('nom');
+  if (rare) entete += T(40, 92, card.nom || '', nr.f, '#E8C46A');
+  entete += T(40, 90.5, card.nom || '', nr.f, C.fonce, { opacity: 0.55 }) + T(40, 88, card.nom || '', nr.f, '#FFFFFF');
+
+  // Règle (bas)
+  const regleTexte = card.regle != null && card.regle !== '' ? card.regle : C.regle;
+  const titreRegle = card.titreRegle && card.titreRegle.trim() ? card.titreRegle.trim().toLocaleUpperCase('fr-FR') : C.titreRegle;
+  const rr = fitBlock(regleTexte, fnt('N', 700, 13.5, true), 13.5, 11, 406, 2, 1.25);
+  if (!rr.ok) warn.push('regle');
+  const regleH = 22 + rr.lines.length * rr.f.size * 1.25 + 6;
+  const regleTop = 654 - regleH;
+  const panneauBas = regleTop - 8;
+
+  // Texte du panneau (ajusté à la place disponible)
+  const citPleine = fullArt && isCit;
+  const panneauStd = citPleine ? 452 : 360;
+  const tete = [];
+  if (cat === 'personnage') tete.push({ type: 'pill', txt: 'APPARITIONS : ' + (card.apparitions || 1) });
+  if (isCit) tete.push({ type: 'cit', date: card.infos || '', auteur: card.citation && card.citation.auteur ? '— ' + card.citation.auteur : '' });
+  const teteH = tete.length ? 26 : 0;
+  const textes = isCit ? [['CONTEXTE', card.citation && card.citation.contexte || '']] : [[null, card.effet1 || ''], [null, card.effet2 || '']];
+  const topMin = pleine ? 140 : panneauStd;
+  const maxH = panneauBas - topMin - 30 - teteH;
+  let chosen = null;
+  for (let s = 18; s >= 13; s -= 0.5) {
+    const s2 = Math.max(13, s - 1.5);
+    let h = 0; const parts = [];
+    textes.forEach(([lab, txt], i) => {
+      if (!txt && !lab) return;
+      const f = isCit ? fnt('N', 500, s) : (i === 0 ? fnt('N', 600, s) : fnt('N', 500, s2));
+      const lines = wrap(txt, f, 398);
+      const ph = (lab ? 17 : 0) + lines.length * f.size * 1.32;
+      parts.push({ lab, f, lines, y: h, ph });
+      h += ph + 10;
+    });
+    chosen = { parts, h: Math.max(0, h - 10), ok: h - 10 <= maxH };
+    if (chosen.ok) break;
+  }
+  if (!chosen.ok) warn.push(isCit ? 'contexte' : 'effet');
+  const besoin = chosen.h + 30 + teteH;
+  // Image agrandie (option) : le panneau se réduit au texte, l'image prend la place libérée.
+  const extra = !fullArt && card.imageAuto ? Math.max(0, Math.floor(panneauBas - panneauStd - besoin)) : 0;
+  const pTop = pleine ? Math.max(topMin, panneauBas - besoin) : panneauStd + extra;
+  const pH = panneauBas - pTop;
+
+  // Image (ou phrase pour une citation)
+  // La fenêtre commence sous le bandeau (y 100) ; sa partie visible commence vers y 112 à 124.
+  const fen = { x: 43, y: 100, w: 418, h: 242 + extra };
+  const vis = { x: 43, y: 122, w: 418, h: 220 + extra };
+  if (isCit) {
+    const box = citPleine ? { x: 37, y: 136, w: 430, h: 300 } : vis;
+    if (!citPleine) {
+      out += cadreArgent(37, 94, 430, 254 + extra);
+      out += `<defs><pattern id="${p}lig" width="10" height="26" patternUnits="userSpaceOnUse" y="${box.y + 8}"><rect width="10" height="1.5" fill="${C.c}" fill-opacity="0.14"/></pattern></defs><rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="#FFFDF8"/><rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="url(#${p}lig)"/>`;
+    }
+    const gf = fnt('F', 700, 120);
+    out += T(box.x + 12, box.y + 88, '«', gf, C.c, { opacity: 0.2 }) + T(box.x + box.w - 12, box.y + box.h - 14, '»', gf, C.c, { opacity: 0.2, anchor: 'end' });
+    const qmax = citPleine ? 40 : 30 + Math.min(10, extra / 12);
+    const qr = fitBlock(card.citation && card.citation.phrase || '', fnt('F', 600, qmax), qmax, 18, box.w - 88, citPleine ? 6 : 5 + Math.floor(extra / 40), 1.18, box.h - 30);
+    if (!qr.ok) warn.push('phrase');
+    const th = qr.lines.length * qr.f.size * 1.18;
+    out += TL(box.x + box.w / 2, box.y + box.h / 2 - th / 2 + qr.f.size * 0.9, qr.lines, qr.f, ink, 1.18, { anchor: 'middle' });
+    if (!citPleine) out += `<rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="none" stroke="#F5F7F9" stroke-width="1.5"/>`;
+    if (card.promo) out += bandeauPromo(citPleine ? { x: 22, y: 110, w: 460, h: 572 } : { x: 43, y: 110, w: 418, h: fen.y + fen.h - 110 }, p);
+  } else if (!fullArt) {
+    out += cadreArgent(37, 94, 430, 254 + extra);
+    out += imageDans(card.image, Object.assign({ rx: 6 }, fen), p, { c: C.c });
+    out += `<rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="none" stroke="#F5F7F9" stroke-width="1.5"/>`;
+    if (card.promo) out += bandeauPromo({ x: 43, y: 110, w: 418, h: fen.y + fen.h - 110 }, p);
+    if (card.infos) {
+      const f = fitLine(card.infos, fnt('N', 800, 12, true), 12, 10, 380);
+      const tw = width(card.infos, f.f) + 24;
+      out += `<rect x="${fen.x + 8}" y="${fen.y + fen.h - 30}" width="${f1(tw)}" height="22" rx="11" fill="#262B31" fill-opacity="0.72"/>` + T(fen.x + 8 + tw / 2, fen.y + fen.h - 14.8, card.infos, f.f, '#FFFFFF', { anchor: 'middle' });
+    }
+  }
+
+  // Bandeau et en-tête, par-dessus l'image
+  out += bandeauAtout(C, p) + entete;
+
+  // Panneau de texte
+  const filig = Math.min(4.2, Math.max(0, (pH - 24) / 24));
+  out += `<defs><clipPath id="${p}pan"><rect x="37" y="${f1(pTop)}" width="430" height="${f1(pH)}" rx="10"/></clipPath></defs>` +
+    `<rect x="37" y="${f1(pTop + 1.5)}" width="430" height="${f1(pH)}" rx="10" fill="#1E2830" fill-opacity="0.12"/>` +
+    `<g clip-path="url(#${p}pan)"><rect x="37" y="${f1(pTop)}" width="430" height="${f1(pH)}" fill="#FFFFFF" fill-opacity="${pleine ? 0.9 : 0.95}"/><rect x="37" y="${f1(pTop)}" width="430" height="5" fill="${C.c}"/>` +
+    (pH > 110 ? `<g transform="translate(${f1(455 - filig * 21)} ${f1(pTop + pH - filig * 24.8)}) scale(${f1(filig)})" opacity="0.07">${iconeAtout(cat, C.c, '#FFFFFF')}</g>` : '') + `</g>` +
+    `<rect x="37.75" y="${f1(pTop + 0.75)}" width="428.5" height="${f1(pH - 1.5)}" rx="9.5" fill="none" stroke="${C.clair}" stroke-width="1.5"/>`;
+  let y = pTop + 19;
+  tete.forEach(t => {
+    if (t.type === 'pill') { const f = fnt('N', 900, 11.5, false, 0.8), w = width(t.txt, f) + 20; out += `<rect x="53" y="${f1(y - 4)}" width="${f1(w)}" height="21" rx="10.5" fill="${C.c}" fill-opacity="0.12"/>` + T(63, y + 11, t.txt, f, C.fonce); }
+    if (t.type === 'cit') {
+      if (t.date) out += T(53, y + 11, t.date, fnt('N', 800, 12.5, true), slate);
+      if (t.auteur) { const f = fitLine(t.auteur, fnt('N', 800, 15, true), 15, 11, 240); out += T(451, y + 12, t.auteur, f.f, C.c, { anchor: 'end' }); }
+    }
+  });
+  y += teteH;
+  chosen.parts.forEach(pt => {
+    let yy = y + pt.y;
+    if (pt.lab) { out += T(53, yy + 11, pt.lab, fnt('N', 900, 10.5, false, 1), C.c); yy += 17; }
+    out += TL(53, yy + pt.f.size * 0.95, pt.lines, pt.f, ink, 1.32);
+  });
+
+  if (pleine && card.infos) {
+    const f = fitLine(card.infos, fnt('N', 800, 12.5, true), 12.5, 10, 400), tw = width(card.infos, f.f) + 24;
+    out += `<rect x="${f1(467 - tw)}" y="${f1(pTop - 30)}" width="${f1(tw)}" height="22" rx="11" fill="#262B31" fill-opacity="0.72"/>` + T(467 - tw / 2, pTop - 15, card.infos, f.f, '#FFFFFF', { anchor: 'middle' });
+  }
+  // Bandeau de règle
+  out += `<rect x="37" y="${f1(regleTop + 1.5)}" width="430" height="${f1(regleH)}" rx="7" fill="#1E2830" fill-opacity="0.2"/><rect x="37" y="${f1(regleTop)}" width="430" height="${f1(regleH)}" rx="7" fill="${C.fonce}"/>` +
+    T(49, regleTop + 15, titreRegle, fitLine(titreRegle, fnt('N', 900, 10.5, false, 1.05), 10.5, 8, 406).f, C.clair) + TL(49, regleTop + 22 + rr.f.size, rr.lines, rr.f, '#FFFFFF', 1.25);
+
+  // Pied
+  if (pleine) out += `<rect x="30" y="657" width="444" height="21" rx="8" fill="#FFFFFF" fill-opacity="0.85"/>`;
+  out += pied(card, ctx, 37, 430, 671.5, null, slate);
+  return { svg: out, warn, fen: isCit ? null : (pleine ? { x: 22, y: 22, w: 460, h: 660 } : fen) };
+}
+
+// ================= Verso =================
+function verso(p) {
+  p = p || 'v';
+  const half = `<path d="M60 132 H110 V178 H60 L76 155 Z" fill="#B88F33"/><path d="M444 132 H394 V178 H444 L428 155 Z" fill="#B88F33"/><path d="M100 166 L110 178 L110 166 Z" fill="#8A6A22"/><path d="M404 166 L394 178 L394 166 Z" fill="#8A6A22"/><rect x="100" y="114" width="304" height="52" fill="#E8C46A"/><path d="M100 118 H404" stroke="#FFF1C6" stroke-opacity="0.7" stroke-width="2"/><path d="M100 163 H404" stroke="#B88F33" stroke-opacity="0.6" stroke-width="2"/>` + T(252, 156, 'MÉMODEX', fnt('F', 700, 32, false, 4), '#141E3D', { anchor: 'middle', opacity: 0.35 }) + T(252, 154, 'MÉMODEX', fnt('F', 700, 32, false, 4), '#22305A', { anchor: 'middle' }) + T(252, 214, 'COLLECTION DE MOMENTS', fnt('N', 900, 12, false, 5), '#E8C46A', { anchor: 'middle' }) + `<path d="M40 30l2.2 5.6 5.6 2.2-5.6 2.2-2.2 5.6-2.2-5.6-5.6-2.2 5.6-2.2z" fill="#E8C46A"/><path d="M464 30l2.2 5.6 5.6 2.2-5.6 2.2-2.2 5.6-2.2-5.6-5.6-2.2 5.6-2.2z" fill="#E8C46A"/><path d="M220 323l4.4 9.6 10.4 1.2-7.7 7.1 2.1 10.3-9.2-5.2-9.2 5.2 2.1-10.3-7.7-7.1 10.4-1.2z" fill="#FFE7A8"/><circle cx="236" cy="312" r="1.8" fill="#FFE7A8" fill-opacity="0.75"/>`;
+  let rings = ''; for (let r = 150; r <= 472; r += 46) rings += `<circle cx="252" cy="352" r="${r}"/>`;
+  return `<defs><pattern id="${p}et" width="56" height="64" patternUnits="userSpaceOnUse"><circle cx="8" cy="10" r="1.3" fill="#C9D3F2" fill-opacity="0.45"/><circle cx="48" cy="54" r="1.3" fill="#C9D3F2" fill-opacity="0.45"/><circle cx="36" cy="26" r="0.9" fill="#C9D3F2" fill-opacity="0.4"/><circle cx="20" cy="38" r="0.9" fill="#C9D3F2" fill-opacity="0.4"/><path d="M46 6l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" fill="#E8C46A" fill-opacity="0.5"/><path d="M10 52l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1z" fill="#E8C46A" fill-opacity="0.5"/></pattern><g id="${p}moitie">${half}</g></defs>` +
+    `<rect x="-24" y="-24" width="552" height="752" fill="#22305A"/><rect x="-24" y="-24" width="552" height="752" fill="url(#${p}et)"/><g fill="none" stroke="#2A3A6C" stroke-width="16">${rings}</g>` +
+    `<rect x="17" y="17" width="470" height="670" rx="17" fill="none" stroke="#D9B864" stroke-width="2.5"/><rect x="24" y="24" width="456" height="656" rx="12" fill="none" stroke="#D9B864" stroke-opacity="0.45" stroke-width="1"/>` +
+    `<circle cx="252" cy="352" r="104" fill="#141E3D" fill-opacity="0.35"/><circle cx="252" cy="352" r="96" fill="#D9B864"/><circle cx="252" cy="352" r="99" fill="none" stroke="#D9B864" stroke-width="14" stroke-dasharray="0 25.92" stroke-linecap="round"/><circle cx="252" cy="352" r="88" fill="none" stroke="#F4DD98" stroke-width="2"/><circle cx="252" cy="352" r="80" fill="#22305A"/><circle cx="252" cy="352" r="74" fill="none" stroke="#D9B864" stroke-width="1.5" stroke-dasharray="2 5" stroke-linecap="round"/><path d="M220 336 L284 368" stroke="#E8C46A" stroke-width="1.6" stroke-dasharray="3 4" stroke-linecap="round"/>` +
+    `<use href="#${p}moitie"/><use href="#${p}moitie" transform="rotate(180 252 352)"/>`;
+}
+
+// ================= Booster (mm) =================
+// cfg : { entete, grand, petit, bandeau, embleme: 'symbole' | 'themes', symbole, image, libelle, legende: 'raretes' | 'themes', face }
+// p : préfixe des identifiants SVG, pour que plusieurs boosters cohabitent sur une même page.
+const DEUX_ETOILES = `<path d="M65.5 58.5 L78.5 65.5" stroke="#E8C46A" stroke-width="0.45" stroke-dasharray="0.9 1.1" stroke-linecap="round"/><g transform="translate(65.5 58.5) scale(0.32) translate(-220 -336)"><path d="M220 323l4.4 9.6 10.4 1.2-7.7 7.1 2.1 10.3-9.2-5.2-9.2 5.2 2.1-10.3-7.7-7.1 10.4-1.2z" fill="#FFE7A8"/></g><g transform="translate(78.5 65.5) scale(0.32) translate(-220 -336)"><path d="M220 323l4.4 9.6 10.4 1.2-7.7 7.1 2.1 10.3-9.2-5.2-9.2 5.2 2.1-10.3-7.7-7.1 10.4-1.2z" fill="#FFE7A8"/></g>`;
+function boosterParts(cfg, p) {
+  p = p || 'b';
+  const grand = String(cfg.grand || '').toUpperCase(), petit = String(cfg.petit || '').toUpperCase();
+  const bandeau = String(cfg.bandeau || 'Cartes souvenirs').toUpperCase();
+  const themes = cfg.embleme === 'themes';
+  const bw = Math.max(34, bandeau.length * 1.75 + 6);
+  // Centre du sceau : un peu plus haut quand les 9 badges l'entourent.
+  const cy = themes ? 59 : 62, sr = themes ? 0.78 : 1;
+  const centre = themes ? DEUX_ETOILES
+    : cfg.image ? `<image href="${esc(cfg.image)}" x="57.8" y="47.8" width="28.4" height="28.4" preserveAspectRatio="xMidYMid slice" clip-path="url(#${p}bimg)"/><circle cx="72" cy="62" r="14.2" fill="none" stroke="#F4DD98" stroke-width="0.5"/>`
+    : symbole(cfg.symbole, 59.4, 49.4, 25.2);
+  const sceau = `<g transform="translate(72 ${cy}) scale(${sr}) translate(-72 -62)"><circle cx="72" cy="62.6" r="19" fill="#141E3D" fill-opacity="0.4"/><circle cx="72" cy="62" r="17.4" fill="#D9B864"/><circle cx="72" cy="62" r="18" fill="none" stroke="#D9B864" stroke-width="2.6" stroke-dasharray="0 5.655" stroke-linecap="round"/><circle cx="72" cy="62" r="15.6" fill="none" stroke="#F4DD98" stroke-width="0.4"/><circle cx="72" cy="62" r="14.2" fill="#22305A"/>${centre}</g>` +
+    (themes ? THEMES.map((th, i) => { const a = (-90 + i * 40) * Math.PI / 180; return badge(th, 72 + 21.5 * Math.cos(a) - 2.9, cy + 21.5 * Math.sin(a) - 2.9, 5.8); }).join('') : '');
+  const tg = grand ? Math.min(5.6, 62 / (grand.length * 0.74)) : 5.6;
+  let rays = '';
+  for (let i = 0; i < 24; i++) { const a0 = (i * 15) * Math.PI / 180, a1 = (i * 15 + 6) * Math.PI / 180; rays += `M72 62L${f1(72 + 90 * Math.cos(a0))} ${f1(62 + 90 * Math.sin(a0))}L${f1(72 + 90 * Math.cos(a1))} ${f1(62 + 90 * Math.sin(a1))}Z`; }
+  const rb = (id, bg, edge, fg, rx, glyph, spark) => `<g id="${id}"><rect x="2" y="3.5" width="44" height="43" rx="${rx}" fill="${edge}"/><rect x="2" y="2" width="44" height="43" rx="${rx}" fill="${bg}"/><g transform="translate(12 11.5)"><path d="${GLYPHS[glyph]}" fill="${edge}" transform="translate(0 1.2)"/><path d="${GLYPHS[glyph]}" fill="${fg}"/></g>${spark ? '<path d="M38 6l1.2 2.8L42 10l-2.8 1.2L38 14l-1.2-2.8L34 10l2.8-1.2z" fill="#FFFFFF"/>' : ''}</g>`;
+  const t = (x, y, s, fam, w, size, fill, o) => `<text x="${x}" y="${y}" font-family="${fam}" font-weight="${w}" font-size="${size}" fill="${fill}"${o || ''}>${esc(s)}</text>`;
+  const mid = ' text-anchor="middle"';
+  const dos1 = cfg.legende === 'themes' ? ['Ce booster contient', 'les cartes thème,', 'une par thème.'] : ['Ce booster contient', 'des moments rares,', 'drôles ou importants.'];
+  const dos2 = ['Chaque carte se range', 'dans le classeur,', "dans l'ordre du numéro."];
+  const g = `<rect x="0" y="0" width="144" height="118" fill="#22305A"/><rect x="0" y="0" width="144" height="118" fill="url(#${p}bst)"/>` +
+    `<g clip-path="url(#${p}bfr)"><path d="${rays}" fill="#E8C46A" fill-opacity="0.1"/><g fill="none" stroke="#2A3A6C" stroke-width="3.2"><circle cx="72" cy="62" r="24"/><circle cx="72" cy="62" r="33"/><circle cx="72" cy="62" r="42"/><circle cx="72" cy="62" r="51"/><circle cx="72" cy="62" r="60"/></g></g>` +
+    `<rect x="38" y="12" width="68" height="94" rx="3" fill="none" stroke="#D9B864" stroke-width="0.45"/>` +
+    `<path d="M40.5 14.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z M103.5 14.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z M40.5 100.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z M103.5 100.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z" fill="#E8C46A"/>` +
+    `<path d="M44 20.5 H48 V27 H44 L45.4 23.75 Z" fill="#B88F33"/><path d="M100 20.5 H96 V27 H100 L98.6 23.75 Z" fill="#B88F33"/><rect x="47" y="18.5" width="50" height="7.5" fill="#E8C46A"/><path d="M47 19.1 H97" stroke="#FFF1C6" stroke-opacity="0.7" stroke-width="0.35"/>` +
+    t(72, 24.4, 'MÉMODEX', 'Fredoka', 700, 5.2, '#22305A', mid + ' letter-spacing="0.7"') + t(72, 33, String(cfg.entete || 'BOOSTER DE SOUVENIRS').toUpperCase(), 'Nunito', 900, 2.6, '#E8C46A', mid + ' letter-spacing="1.3"') +
+    sceau +
+    (grand ? t(72, 89, grand, 'Fredoka', 700, f1(tg), '#FFF3DA', mid + ' letter-spacing="0.4"') : '') + (petit ? t(72, 94, petit, 'Nunito', 900, 2.6, '#E8C46A', mid + ' letter-spacing="0.9"') : '') +
+    `<rect x="${f1(72 - bw / 2)}" y="97.5" width="${f1(bw)}" height="5.4" rx="2.7" fill="#E8C46A"/>` + t(72, 101.1, bandeau, 'Nunito', 900, 2.4, '#22305A', mid + ' letter-spacing="0.5"') +
+    t(18, 36, 'MÉMODEX', 'Fredoka', 700, 3.4, '#E8C46A', mid + ' letter-spacing="0.4"') + `<path d="M10 39 H26" stroke="#D9B864" stroke-opacity="0.6" stroke-width="0.3"/>` +
+    dos1.map((l, i) => t(18, 48 + i * 3.6, l, 'Nunito', 700, 2.45, '#FFF3DA', mid)).join('') +
+    dos2.map((l, i) => t(18, 62.4 + i * 3.6, l, 'Nunito', 700, 2.45, '#FFF3DA', mid)).join('') +
+    t(18, 80, 'À ouvrir avec', 'Nunito', 900, 2.45, '#E8C46A', mid) + t(18, 83.6, 'précaution.', 'Nunito', 900, 2.45, '#E8C46A', mid) +
+    t(18, 100, String(cfg.libelle || '').toUpperCase(), 'Nunito', 800, 1.9, '#9FAAD0', mid + ' letter-spacing="0.3"') +
+    (cfg.legende === 'themes'
+      ? t(126, 34, 'THÈMES', 'Nunito', 900, 2.6, '#E8C46A', mid + ' letter-spacing="0.9"') + `<path d="M118 37 H134" stroke="#D9B864" stroke-opacity="0.6" stroke-width="0.3"/>` +
+        THEMES.map((th, i) => badge(th, 112.4, 40.2 + i * 6.3, 4.8) + t(119.4, f1(43.6 + i * 6.3), th.nom, 'Nunito', 700, 2.3, '#FFF3DA')).join('')
+      : t(126, 34, 'RARETÉS', 'Nunito', 900, 2.6, '#E8C46A', mid + ' letter-spacing="0.9"') + `<path d="M118 37 H134" stroke="#D9B864" stroke-opacity="0.6" stroke-width="0.3"/>` +
+        RARETES.map((r, i) => `<use href="#${p}rb-${r.id}" transform="translate(112.6 ${f1(41.4 + i * 7.5)}) scale(0.11)"/>` + t(119.4, f1(44.9 + i * 7.5), r.nom, 'Nunito', 700, 2.4, '#FFF3DA')).join('')) +
+    t(126, 100, 'COLLECTION DE MOMENTS', 'Nunito', 800, 1.9, '#9FAAD0', mid + ' letter-spacing="0.3"') +
+    `<rect x="0" y="0" width="144" height="10" fill="url(#${p}bcr)"/><rect x="0" y="108" width="144" height="10" fill="url(#${p}bcr)"/><path d="M0 10 H144 M0 108 H144" stroke="#8A6A22" stroke-width="0.3"/>` +
+    (cfg.face ? '' : `<path d="M144 0 L152 4 V114 L144 118 Z" fill="url(#${p}bha)"/>` + `<text x="148.4" y="59" text-anchor="middle" font-family="Nunito" font-weight="900" font-size="2.4" letter-spacing="0.8" fill="#8C8C8C" transform="rotate(90 148.4 59)">COLLE</text>` +
+      `<path d="M0 0 H144 L152 4 V114 L144 118 H0 Z" fill="none" stroke="#1A1A1A" stroke-width="0.3"/>` +
+      `<path d="M36 -4 V-1 M108 -4 V-1 M144 -4 V-1 M36 119 V122 M108 119 V122 M144 119 V122" stroke="#1A1A1A" stroke-width="0.3" stroke-dasharray="0.8 0.6"/>`);
+  let dents = 'M36 1';
+  for (let x = 36; x < 108; x += 2) dents += ` L${x + 1} 0 L${x + 2} 1`;
+  dents += ' V117';
+  for (let x = 108; x > 36; x -= 2) dents += ` L${x - 1} 118 L${x - 2} 117`;
+  dents += ' Z';
+  const defs = `<pattern id="${p}bcr" width="1.6" height="10" patternUnits="userSpaceOnUse"><rect width="1.6" height="10" fill="#D9B864"/><rect width="0.55" height="10" fill="#B88F33"/></pattern><pattern id="${p}bha" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="2" fill="#F2F2F2"/><rect width="0.5" height="2" fill="#C8C8C8"/></pattern><pattern id="${p}bst" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r="0.28" fill="#C9D3F2" fill-opacity="0.5"/><circle cx="8" cy="8" r="0.22" fill="#C9D3F2" fill-opacity="0.45"/><path d="M9.5 1.5l.25.6.6.25-.6.25-.25.6-.25-.6-.6-.25.6-.25z" fill="#E8C46A" fill-opacity="0.55"/></pattern><clipPath id="${p}bfr"><rect x="36" y="10" width="72" height="98"/></clipPath><clipPath id="${p}bimg"><circle cx="72" cy="62" r="14.2"/></clipPath><clipPath id="${p}dents"><path d="${dents}"/></clipPath><linearGradient id="${p}gl" x1="0" y1="0" x2="1" y2="1"><stop offset="0.3" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="0.46" stop-color="#FFFFFF" stop-opacity="0.16"/><stop offset="0.56" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>` + RARETES.map(r => rb(p + 'rb-' + r.id, r.bg, r.edge, r.fg, r.rx, r.glyph, r.spark)).join('');
+  const legend = `<g font-family="Nunito" fill="#3A2E22"><text x="16" y="266" font-family="Fredoka" font-weight="600" font-size="3.6">Montage</text>` +
+    ['1. Papier conseillé : 120 à 160 g/m² (pas de papier cartonné, il casse au pliage).', '2. Découpe le long du trait plein.', '3. Plie aux trois repères en pointillés, puis colle la languette sous le bord opposé : tu obtiens un tube.', '4. Colle l’intérieur de la bande dorée du bas, glisse les cartes, puis ferme la bande du haut.', '5. Pour l’effet « vrai booster », découpe les bandes dorées aux ciseaux cranteurs.'].map((l, i) => `<text x="16" y="${271.5 + i * 4}" font-weight="700" font-size="2.7">${esc(l)}</text>`).join('') + '</g>' +
+    `<g font-family="Nunito" font-weight="800" font-size="2.4" fill="#3A2E22"><path d="M16 291.2 H24" stroke="#1A1A1A" stroke-width="0.3"/><text x="26" y="292">découper</text><path d="M52 291.2 H60" stroke="#1A1A1A" stroke-width="0.3" stroke-dasharray="0.8 0.6"/><text x="62" y="292">repère de pliage</text><rect x="98" y="289.5" width="8" height="3.4" fill="url(#${p}bha)" stroke="#C8C8C8" stroke-width="0.2"/><text x="108" y="292">languette de colle</text><rect x="146" y="289.5" width="8" height="3.4" fill="url(#${p}bcr)"/><text x="156" y="292">bande à coller</text></g>`;
+  return { g, defs, legend };
+}
+
+// Une feuille A4 avec deux emplacements (haut, bas) : chacun reçoit un booster ou reste vide.
+function boosterPage(cfgs, p) {
+  p = p || 'bp';
+  const parts = cfgs.map((c, i) => (c ? boosterParts(c, `${p}${i}_`) : null));
+  const p0 = parts.find(Boolean);
+  if (!p0) return '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm"><defs>${parts.map(x => (x ? x.defs : '')).join('')}</defs>` +
+    `<text x="16" y="6" font-family="Fredoka" font-weight="600" font-size="3.2" fill="#3A2E22">Mémodex · patron de booster</text><text x="194" y="6" text-anchor="end" font-family="Nunito" font-weight="700" font-size="2.4" fill="#5A4A36">Format fini 72 × 118 mm · 10 cartes max · imprimer à 100 %</text>` +
+    parts.map((x, i) => (x ? `<g transform="translate(29 ${11 + i * 126})">${x.g}</g>` : '')).join('') + p0.legend + '</svg>';
+}
+// L'avant du booster seul, découpé comme un vrai paquet (bords crantés, reflet).
+// vb : portion à afficher (par défaut l'avant entier « 36 0 72 118 »).
+function boosterFace(cfg, p, vb) {
+  p = p || 'bf';
+  const x = boosterParts(Object.assign({}, cfg, { face: true }), p);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb || '36 0 72 118'}" preserveAspectRatio="xMidYMid meet"><defs>${x.defs}</defs><g clip-path="url(#${p}dents)">${x.g}<rect x="36" y="0" width="72" height="118" fill="url(#${p}gl)"/></g></svg>`;
+}
+
+window.Memodex = { THEMES, TH, CATS, RARETES, RAR, MOIS, GLYPHS, FILTRES, SYMBOLES, SYM, renderCard, verso, boosterPage, boosterFace, numeros, libelleSerie, badge, moisSym, symbole, rareteSym, tint, shade, esc, width, fnt };
+})();

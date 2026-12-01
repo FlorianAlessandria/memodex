@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#22305A">
+<title>Mémodex</title>
+<style>
+:root{--fond:#F6EFE0;--panneau:#FFFCF5;--ligne:#E6D9BF;--encre:#2E2620;--doux:#6B5A44;--or:#C9A24C;--orf:#8A6A22;--accent:#9A3B2E;--nuit:#22305A;--nuit2:#2E3D6E;--ok:#4F7A4B;--err:#B3261E;--bois:#B98A52}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:Nunito,system-ui,sans-serif;background:var(--fond);color:var(--encre);font-size:14px;-webkit-tap-highlight-color:transparent}
+body.sans-defilement{overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+.app{display:grid;grid-template-rows:auto auto 1fr;height:100vh;height:100dvh}
+/* ---------- Barre du haut ---------- */
+header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--nuit);color:#FFF3DA;flex-wrap:wrap;position:relative;z-index:3}
+header .logo{font-family:Fredoka,sans-serif;font-weight:700;font-size:20px;letter-spacing:.12em;color:#E8C46A;background:none;border:none;padding:4px 6px;text-decoration:none}
+.onglets{display:flex;gap:4px;background:#1A2548;border-radius:12px;padding:3px}
+.onglets a{color:#C9D3F2;text-decoration:none;font-weight:800;font-size:13.5px;padding:6px 12px;border-radius:9px;white-space:nowrap}
+.onglets a.on{background:#E8C46A;color:var(--nuit)}
+.onglets a:not(.on):hover{color:#FFF3DA}
+.spacer{flex:1}
+.btn{border:1px solid var(--ligne);background:#fff;border-radius:10px;padding:8px 12px;font-weight:800}
+.btn:hover{border-color:var(--or)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.primaire{background:#E8C46A;border-color:#C9A23F;color:#22305A}
+.btn.primaire:hover{background:#F0D27F}
+.btn.danger{color:var(--err);border-color:#E9C2BD}
+header .btn{background:var(--nuit2);border-color:#4A5A8E;color:#FFF3DA}
+.etat{font-size:12px;color:#9FAAD0;min-width:80px}
+.rappel{border:none;background:none;font-size:12px;font-weight:700;color:#9FAAD0;padding:5px 9px;border-radius:8px}
+.rappel.alerte{background:#F2C14E;color:#3A2A00}
+.rappel:empty{display:none}
+#partageEtat:not(.alerte){color:#9FE0B0}
+#banniere{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:9px 14px;background:#FFF1C8;border-bottom:1px solid #EAD59A;font-weight:700;color:#4A3A10;text-align:center}
+#banniere .btn{padding:6px 12px}
+.vue{display:none;min-height:0;overflow:auto}
+body[data-vue=etagere] #vEtagere,body[data-vue=classeur] #vClasseur,body[data-vue=cartes] #vCartes{display:block}
+body[data-vue=atelier] #vAtelier{display:grid}
+.titreVue{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;padding:22px 26px 6px;max-width:1240px;margin:0 auto}
+.titreVue h1{font-family:Fredoka,sans-serif;font-weight:600;font-size:28px;margin:0;color:var(--nuit)}
+.titreVue .sous{color:var(--doux);font-weight:700;font-size:13px;padding-bottom:5px}
+.vide{color:var(--doux);font-size:13px;line-height:1.5;padding:8px}
+.lien{border:none;background:none;color:var(--orf);font-weight:800;padding:8px 4px;text-align:left}
+.lien:hover{color:var(--accent)}
+.petit{font-size:12px;color:var(--doux);line-height:1.4}
+.symb{display:inline-flex;vertical-align:-3px}
+/* ---------- Étagère ---------- */
+#vEtagere{background:radial-gradient(circle at 50% -20%,#FFF8E8 0,var(--fond) 60%)}
+#rayons{max-width:1240px;margin:0 auto;padding:18px 26px 60px}
+.rayon{display:grid;grid-template-columns:repeat(var(--n),var(--w));column-gap:var(--g);justify-content:center;margin:26px 0 34px}
+.rayon .booster{grid-row:1;align-self:end;border:none;background:none;padding:0;width:var(--w);aspect-ratio:72/118;position:relative;transition:transform .25s ease,filter .25s;filter:drop-shadow(0 10px 10px rgba(40,25,5,.32));transform-origin:50% 100%}
+.rayon .booster svg{width:100%;height:100%;display:block}
+.rayon .booster:hover{transform:translateY(-8px) rotate(-1.5deg);filter:drop-shadow(0 18px 16px rgba(40,25,5,.3))}
+.rayon .booster.vide{border:2px dashed #CDB98E;border-radius:6px;filter:none;display:grid;place-items:center;color:var(--orf);font-family:Fredoka,sans-serif;font-weight:600;font-size:16px;background:rgba(255,255,255,.35)}
+.rayon .booster.vide:hover{background:rgba(255,255,255,.7)}
+.planche{grid-row:2;grid-column:1/-1;height:16px;margin:0 calc(var(--g) * -0.8);border-radius:4px;background:linear-gradient(#D2A56B,#B27F45 60%,#94673A);box-shadow:0 10px 14px -6px rgba(60,35,10,.45),inset 0 2px 0 rgba(255,236,200,.55);position:relative}
+.planche::after{content:"";position:absolute;left:0;right:0;top:100%;height:7px;background:linear-gradient(#7E5530,rgba(126,85,48,0));border-radius:0 0 4px 4px}
+.etiquette{grid-row:3;margin-top:12px;background:#FFFCF5;border:1px solid var(--ligne);border-radius:10px;padding:7px 9px;box-shadow:0 3px 0 rgba(120,90,40,.12);min-width:0}
+.etiquette .nom{display:flex;align-items:center;gap:5px;font-weight:900;font-size:13.5px;color:var(--nuit)}
+.etiquette .nom span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.etiquette .meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--doux);font-weight:700;margin-top:2px}
+.etiquette .lien{padding:0;font-size:12px}
+.etagere-vide{text-align:center;padding:60px 20px;color:var(--doux);font-weight:700}
+.etagere-vide h2{font-family:Fredoka,sans-serif;color:var(--nuit);font-weight:600;font-size:22px;margin:0 0 6px}
+/* ---------- Ouverture d'un booster, loupe ---------- */
+.plein{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at 50% 40%,#34457C 0,#1B2650 55%,#0F1633 100%);color:#FFF3DA;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none}
+.plein::before{content:"";position:absolute;inset:0;background-image:radial-gradient(circle,rgba(232,196,106,.55) 1px,transparent 1.5px),radial-gradient(circle,rgba(201,211,242,.35) 1px,transparent 1.5px);background-size:90px 90px,53px 53px;background-position:0 0,25px 31px;opacity:.5;pointer-events:none}
+.plein .fermer{position:absolute;top:max(12px,env(safe-area-inset-top));right:14px;z-index:3;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#FFF3DA;font-size:18px}
+.o-titre{position:absolute;top:max(16px,env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;align-items:center;gap:8px;font-family:Fredoka,sans-serif;font-weight:600;font-size:19px;color:#F4DD98;pointer-events:none}
+#oScene{position:relative;display:grid;place-items:center;width:100%;flex:1;min-height:0}
+#oScene>*{grid-area:1/1}
+.o-booster{border:none;background:none;padding:0;height:min(64vh,128vw);aspect-ratio:72/118;display:flex;flex-direction:column;filter:drop-shadow(0 18px 30px rgba(0,0,0,.5));animation:flotte 3.2s ease-in-out infinite}
+.o-booster .o-haut{height:calc(100% * 14 / 118);transition:transform .55s cubic-bezier(.3,.6,.3,1),opacity .55s}
+.o-booster .o-corps{height:calc(100% * 104 / 118);transition:transform .6s cubic-bezier(.5,0,.75,0) .2s,opacity .5s .3s}
+.o-booster svg{width:100%;height:100%;display:block}
+.o-booster.dechire{animation:none}
+.o-booster.dechire .o-haut{transform:translate(70px,-90px) rotate(24deg);opacity:0}
+.o-booster.dechire .o-corps{transform:translateY(70vh);opacity:0}
+@keyframes flotte{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-10px) rotate(1deg)}}
+.o-carte,.o-pile{height:min(66vh,124vw);aspect-ratio:504/704;position:relative}
+.o-pile svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.4))}
+.o-pile svg:nth-child(1){transform:translate(10px,10px) rotate(3deg)}
+.o-pile svg:nth-child(2){transform:translate(5px,5px) rotate(1.5deg)}
+.o-carte{perspective:1400px;transition:transform .45s ease,opacity .45s ease;z-index:2}
+.o-carte.entree{transform:scale(.92) translateY(14px);opacity:0}
+.o-carte.partie{transform:translateX(-115vw) rotate(-14deg);opacity:0}
+.o-inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,.7,.2,1)}
+.o-carte.retournee .o-inner{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:4.5%/3.2%;filter:drop-shadow(0 14px 22px rgba(0,0,0,.45))}
+.face svg{width:100%;height:100%;display:block}
+.face.recto{transform:rotateY(180deg)}
+.o-carte.brille .face.recto{filter:drop-shadow(0 0 18px rgba(140,220,255,.75)) drop-shadow(0 0 42px rgba(255,120,200,.45))}
+.o-carte.brille[data-rarete=full-art] .face.recto,.o-carte.brille[data-rarete=secrete] .face.recto{filter:drop-shadow(0 0 20px rgba(255,214,120,.9)) drop-shadow(0 0 50px rgba(255,190,80,.5))}
+.o-carte.brille[data-promo="1"] .face.recto{filter:drop-shadow(0 0 20px rgba(214,140,255,.85))}
+.chargement{width:100%;height:100%;border-radius:6%/4.3%;background:linear-gradient(110deg,#2E3D6E 30%,#3E4F86 50%,#2E3D6E 70%);background-size:220% 100%;animation:charge 1.2s linear infinite}
+@keyframes charge{to{background-position:-220% 0}}
+.holo{position:absolute;inset:0;border-radius:6.35%/4.55%;pointer-events:none;mix-blend-mode:color-dodge;opacity:0;background:linear-gradient(115deg,transparent 20%,rgba(255,80,170,.32) 36%,rgba(80,230,255,.32) 48%,rgba(255,240,90,.32) 60%,rgba(140,255,160,.28) 70%,transparent 82%);background-size:260% 260%;transition:opacity .3s}
+.o-carte.brille .holo{opacity:.8;animation:holo 3.5s linear infinite;transform:none}
+@keyframes holo{0%{background-position:0% 0%}100%{background-position:100% 100%}}
+.o-bas{position:relative;z-index:3;padding:10px 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;min-height:96px}
+#oAide{font-weight:800;color:#C9D3F2;text-align:center;font-size:14px;min-height:20px}
+#oAide b{color:#F4DD98}
+#oActions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.plein .btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.25);color:#FFF3DA}
+.plein .btn.primaire{background:#E8C46A;color:#22305A;border-color:#E8C46A}
+.o-recap{width:min(1100px,100%);max-height:100%;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px;padding:70px 20px 10px;align-content:start}
+.o-mini{border:none;background:none;padding:0;aspect-ratio:504/704;transition:transform .2s}
+.o-mini:hover{transform:translateY(-5px) scale(1.02)}
+.o-mini svg{width:100%;height:100%;display:block;filter:drop-shadow(0 8px 12px rgba(0,0,0,.45))}
+#loupe .l-zone{display:flex;align-items:center;justify-content:center;gap:14px;width:100%;flex:1;min-height:0;padding:56px 10px 0}
+.l-carte{height:min(72vh,128vw);aspect-ratio:504/704;position:relative;transition:transform .15s ease-out;transform-style:preserve-3d}
+.l-carte .l-svg,.l-carte .l-svg svg{width:100%;height:100%;display:block}
+.l-carte .l-svg svg{filter:drop-shadow(0 16px 26px rgba(0,0,0,.5))}
+.l-carte.rare .holo{opacity:.7}
+.l-nav{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#FFF3DA;font-size:22px;line-height:1}
+.l-nav:disabled{opacity:.25;cursor:default}
+#lInfo{text-align:center;font-weight:700;color:#C9D3F2;display:flex;flex-direction:column;gap:2px}
+#lInfo b{font-family:Fredoka,sans-serif;font-weight:600;font-size:18px;color:#FFF3DA}
+/* ---------- Classeur ---------- */
+#vClasseur{background:#E9E0CC}
+.cl-barre{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:14px 16px 0}
+.cl-barre select{border:1px solid var(--ligne);border-radius:10px;padding:7px 10px;background:#fff;font-weight:700;max-width:80vw}
+#clPage{font-weight:800;color:var(--doux);font-size:13px}
+.cl-livre{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 10px 40px;touch-action:pan-y}
+.cl-nav{flex:none;width:46px;height:46px;border-radius:50%;border:1px solid var(--ligne);background:#fff;font-size:24px;color:var(--nuit);line-height:1;box-shadow:0 3px 8px rgba(0,0,0,.12)}
+.cl-nav:disabled{opacity:.3;cursor:default}
+#clDouble{display:flex;align-items:stretch;background:linear-gradient(135deg,#2B3B6E,#1B2650);padding:14px;border-radius:18px;box-shadow:0 18px 40px rgba(20,25,50,.35),inset 0 0 0 2px rgba(255,255,255,.06);transition:opacity .22s,transform .22s}
+#clDouble.sort-g{opacity:0;transform:translateX(-30px)}
+#clDouble.sort-d{opacity:0;transform:translateX(30px)}
+.cl-page{--pw:min(calc((100vh - 230px) * .74),calc(46vw - 70px),560px);width:var(--pw);aspect-ratio:.74;background:#FBF8F1;border-radius:10px;padding:calc(var(--pw) * .045);position:relative;box-shadow:inset 0 0 0 1px #E6DCC6}
+#clDouble.une .cl-page{--pw:min(calc((100vh - 230px) * .74),calc(100vw - 150px),560px)}
+.pochettes{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:calc(var(--pw) * .028);height:calc(100% - var(--pw) * .05)}
+.pochette{border:none;padding:4%;background:linear-gradient(160deg,rgba(255,255,255,.75),rgba(255,255,255,.15) 40%,rgba(255,255,255,0) 60%),#EFE9DC;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(160,140,100,.35),inset 0 -6px 10px rgba(0,0,0,.04);display:grid;place-items:center;min-width:0;min-height:0}
+.pochette .vsvg{width:100%;height:100%;display:block}
+.pochette .vsvg svg{width:100%;height:100%;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
+button.pochette:hover .vsvg svg{filter:drop-shadow(0 4px 8px rgba(0,0,0,.35))}
+.cl-num{position:absolute;bottom:calc(var(--pw) * .012);left:0;right:0;text-align:center;font-size:11px;font-weight:800;color:#B2A27F}
+.cl-page.garde{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;background:radial-gradient(circle at 50% 40%,#FFFDF7,#F4EDDD)}
+.cl-page.garde .cl-booster{width:44%;aspect-ratio:72/118;filter:drop-shadow(0 10px 14px rgba(40,25,5,.3))}
+.cl-page.garde .cl-booster svg{width:100%;height:100%;display:block}
+.cl-page.garde h2{font-family:Fredoka,sans-serif;font-weight:600;font-size:calc(var(--pw) * .055);margin:10px 0 0;color:var(--nuit);display:flex;align-items:center;gap:6px}
+.cl-page.garde p{margin:0;color:var(--doux);font-weight:700;font-size:13px}
+.cl-page.vierge{background:#F3EEE2}
+.anneaux{width:26px;flex:none;display:flex;flex-direction:column;justify-content:space-around;align-items:center;padding:30px 0}
+.anneaux span{width:22px;height:9px;border-radius:5px;background:linear-gradient(#F2F2F2,#9EA3AE 55%,#D9DCE2);box-shadow:0 2px 3px rgba(0,0,0,.4)}
+/* ---------- Toutes les cartes ---------- */
+.tc-filtres{position:sticky;top:0;z-index:2;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 26px;background:rgba(246,239,224,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--ligne)}
+.tc-filtres input,.tc-filtres select{border:1px solid var(--ligne);border-radius:10px;padding:8px 10px;background:#fff;font-weight:700}
+.tc-filtres input{flex:1 1 220px;min-width:160px}
+#tcCompte{font-weight:800;color:var(--doux);font-size:13px}
+#tcCopier{margin:12px 26px 0;padding:10px 14px;border-radius:12px;background:#22305A;color:#FFF3DA;font-weight:700;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#tcGrille{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:20px;padding:18px 26px 60px;max-width:1300px;margin:0 auto}
+.tc-carte{border:none;background:none;padding:6px;border-radius:14px;display:flex;flex-direction:column;gap:3px;text-align:left;min-width:0}
+.tc-carte:hover{background:#FFF6DF}
+.tc-carte .vsvg{aspect-ratio:504/704;display:block;border-radius:7%/5%}
+.tc-carte .vsvg:empty{background:#EDE4D0}
+.tc-carte svg{width:100%;height:100%;display:block;filter:drop-shadow(0 5px 9px rgba(40,30,10,.22))}
+.tc-nom{font-weight:900;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+.tc-meta{font-size:11.5px;color:var(--doux);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---------- Atelier ---------- */
+#vAtelier{grid-template-rows:auto 1fr;min-height:0;overflow:hidden}
+.sousbarre{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 14px;background:#FFFCF5;border-bottom:1px solid var(--ligne)}
+.sousbarre .retour{border:none;background:none;font-weight:800;color:var(--orf);padding:6px 4px;text-decoration:none}
+a.btn{text-decoration:none;display:inline-block}
+.sousbarre .coll{display:flex;align-items:center;gap:8px;font-family:Fredoka,sans-serif;font-weight:600;font-size:18px;color:var(--nuit)}
+.sousbarre .coll small{font-family:Nunito,sans-serif;font-size:12px;color:var(--doux);font-weight:700}
+.atelier{display:grid;grid-template-columns:minmax(360px,25vw) 1fr 400px;min-height:0}
+.atelier>aside,.atelier>section{min-height:0;overflow:auto}
+.outilsAtelier{display:flex;gap:8px;flex-wrap:wrap}
+.atelier-mobile{display:none;padding:40px 24px;text-align:center;color:var(--doux);font-weight:700}
+@media (max-width:820px){.atelier{display:none}.atelier-mobile{display:block}.sousbarre .outilsAtelier{display:none}}
+#liste{background:var(--panneau);border-right:1px solid var(--ligne);padding:14px}
+#liste h2,#form h2{font-family:Fredoka,sans-serif;font-weight:600;font-size:17px;margin:0 0 10px}
+.ajout{display:flex;gap:6px;margin-bottom:12px}
+.ajout select{flex:1;border:1px solid var(--ligne);border-radius:10px;padding:8px;background:#fff}
+.carte-item{display:flex;align-items:center;gap:8px;padding:8px;border:1px solid transparent;border-radius:12px;margin-bottom:4px;background:#fff;box-shadow:0 1px 0 var(--ligne)}
+.carte-item.actif{border-color:var(--or);background:#FFF6DF}
+.carte-item .pastille{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15)}
+.carte-item .txt{flex:1;min-width:0;cursor:pointer}
+.carte-item .nom{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.carte-item .meta{font-size:12px;color:var(--doux);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.carte-item .mini{display:flex;flex-direction:column;gap:2px}
+.carte-item .mini button{border:none;background:none;padding:0 4px;font-size:12px;color:var(--doux);line-height:1.2}
+.carte-item .mini button:hover{color:var(--accent)}
+.carte-item .poignee{cursor:grab;color:#B9A98A;font-size:14px;line-height:1;flex:none}
+.carte-item.deplace{opacity:.45}
+.carte-item.cible-haut{box-shadow:0 -3px 0 var(--nuit)}
+.carte-item.cible-bas{box-shadow:0 3px 0 var(--nuit)}
+#barreSel{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;padding:0 2px}
+#barreSel .btn{padding:5px 10px;font-size:13px}
+#barreSel .btn:not(:disabled){background:var(--accent);border-color:var(--accent);color:#fff}
+.carte-item .selc{flex:none;width:16px;height:16px;margin:0}
+#toast{position:fixed;left:20px;bottom:20px;display:flex;align-items:center;gap:14px;background:var(--nuit);color:#FFF3DA;padding:10px 14px;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-weight:700;z-index:30;max-width:calc(100vw - 40px)}
+#toast button{border:none;background:#E8C46A;color:#22305A;border-radius:8px;padding:6px 12px;font-weight:800}
+#scene{display:flex;flex-direction:column;align-items:center;padding:14px;gap:10px}
+.outils{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+.seg{display:inline-flex;border:1px solid var(--ligne);border-radius:10px;overflow:hidden;background:#fff}
+.seg button{border:none;background:none;padding:7px 12px;font-weight:800}
+.seg button.on{background:#22305A;color:#FFF3DA}
+.check{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px}
+#apercu{position:relative;width:min(100%,460px);aspect-ratio:504/704;filter:drop-shadow(0 8px 18px rgba(40,30,10,.25))}
+#apercu.fondperdu{aspect-ratio:552/752}
+#apercu svg{width:100%;height:100%;display:block}
+#holo.on{opacity:.85}
+#scene.grille #apercu,#scene.grille #avert,#scene.grille #aideImage,#scene.grille .seule{display:none}
+#scene:not(.grille) .grilleAide{display:none}
+#grille{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;width:min(100%,900px);align-content:start}
+.vignette{border:none;background:none;padding:6px;border-radius:16px;display:flex;flex-direction:column;gap:4px;align-items:stretch;cursor:pointer;outline:3px solid transparent}
+.vignette .vsvg{display:block;aspect-ratio:504/704;filter:drop-shadow(0 4px 9px rgba(40,30,10,.22))}
+.vignette svg{width:100%;height:100%;display:block}
+.vignette .vnum{font-size:12px;font-weight:800;color:var(--doux)}
+.vignette.actif{outline-color:var(--nuit);background:#FFF6DF}
+.vignette.alerte .vnum{color:var(--err)}
+#avert{max-width:460px;font-size:13px;color:var(--err);font-weight:700;text-align:center;min-height:18px}
+.aide{max-width:460px;font-size:12.5px;color:var(--doux);text-align:center}
+#form{background:var(--panneau);border-left:1px solid var(--ligne);padding:14px 16px 40px}
+fieldset{border:1px solid var(--ligne);border-radius:14px;padding:10px 12px 12px;margin:0 0 12px;background:#fff}
+legend{font-family:Fredoka,sans-serif;font-weight:600;font-size:14px;padding:0 6px;color:var(--orf)}
+.champ{display:flex;flex-direction:column;gap:4px;margin-bottom:9px}
+.champ:last-child{margin-bottom:0}
+.champ>span{font-size:12px;font-weight:800;color:var(--doux)}
+.champ input[type=text],.champ input[type=number],.champ input[type=date],.champ select,.champ textarea{width:100%;border:1px solid var(--ligne);border-radius:9px;padding:7px 9px;background:#fff}
+.champ textarea{resize:vertical;min-height:52px}
+.champ.trop input,.champ.trop textarea{border-color:var(--err);background:#FFF2F0}
+.champ.trop>span::after{content:" · trop long";color:var(--err)}
+.ligne{display:flex;gap:8px}
+.ligne>.champ{flex:1}
+.themes{display:flex;flex-wrap:wrap;gap:4px}
+.themes button{border:2px solid transparent;border-radius:50%;padding:0;background:none;width:34px;height:34px;display:grid;place-items:center}
+.themes button.on{border-color:#22305A}
+.themes button svg{width:28px;height:28px}
+.cout{display:flex;align-items:center;gap:3px;min-height:30px;flex-wrap:wrap;padding:4px;border:1px dashed var(--ligne);border-radius:9px}
+.cout button{border:none;background:none;padding:0;width:26px;height:26px}
+.cout button svg{width:26px;height:26px}
+.cout .vide2{font-size:12px;color:var(--doux)}
+/* ---------- Fenêtres ---------- */
+dialog{border:none;border-radius:18px;padding:20px 22px;max-width:min(520px,94vw);box-shadow:0 20px 60px rgba(0,0,0,.35);background:var(--panneau);color:var(--encre)}
+dialog h3{font-family:Fredoka,sans-serif;margin:0 0 10px}
+dialog h4{font-family:Fredoka,sans-serif;font-weight:600;margin:14px 0 6px;color:var(--orf);font-size:15px}
+dialog::backdrop{background:rgba(20,20,40,.45)}
+dialog .opts{display:flex;flex-direction:column;gap:7px;margin:10px 0}
+dialog.large{max-width:min(1060px,96vw);width:1060px}
+dialog .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap}
+dialog .actions .spacer{flex:1}
+.dc{display:grid;grid-template-columns:1fr 330px;gap:22px;align-items:start}
+@media (max-width:820px){.dc{grid-template-columns:1fr}.dc-apercu{order:-1}}
+.dc-form{max-height:min(68vh,720px);overflow:auto;padding-right:6px}
+.dc-form .seg{margin-bottom:12px}
+.symboles{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:5px;padding:3px}
+.symboles button{border:2px solid transparent;border-radius:10px;background:#fff;aspect-ratio:1;display:grid;place-items:center;padding:3px;box-shadow:0 0 0 1px var(--ligne)}
+.symboles button svg{width:28px;height:28px}
+.symboles button.on{border-color:var(--nuit);background:#FFF6DF}
+.symboles .importer{font-size:20px;font-weight:800;color:var(--orf)}
+.symboles .groupe{grid-column:1/-1;font-size:11px;font-weight:900;letter-spacing:.06em;color:var(--doux);text-transform:uppercase;margin-top:4px}
+.dc-apercu{background:linear-gradient(#E9E0CC,#DCD0B5);border-radius:16px;padding:16px;display:flex;flex-direction:column;align-items:center;gap:12px}
+#dcBooster{width:170px;aspect-ratio:72/118;filter:drop-shadow(0 10px 14px rgba(40,25,5,.3))}
+#dcBooster svg{width:100%;height:100%;display:block}
+.dc-pied{width:100%;background:#fff;border-radius:12px;padding:8px 10px 10px}
+.dc-pied .t{font-size:11px;font-weight:900;letter-spacing:.06em;color:var(--doux);text-transform:uppercase}
+#dcPied svg{width:100%;display:block;margin:6px 0 4px;border-radius:6px}
+.dc-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;font-weight:800}
+.dc-leg .m1{color:#C0392B}.dc-leg .m2{color:#2F6699}
+#dcErreur{color:var(--err);font-weight:800;font-size:13px;margin-top:8px}
+.cp-liste{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto}
+.cp-liste button{display:flex;align-items:center;gap:10px;border:1px solid var(--ligne);background:#fff;border-radius:12px;padding:9px 12px;text-align:left;font-weight:800}
+.cp-liste button:hover{border-color:var(--or);background:#FFF6DF}
+.cp-liste small{color:var(--doux);font-weight:700;margin-left:auto}
+#print-root{display:none}
+@media (max-width:760px){
+  header{gap:6px;padding:7px 10px}
+  header .logo{font-size:16px;padding:2px}
+  .onglets a{padding:6px 9px;font-size:12.5px}
+  .etat,#rappel,.long{display:none}
+  .titreVue{padding:16px 14px 0}
+  .titreVue h1{font-size:22px}
+  #rayons{padding:6px 10px 40px}
+  .tc-filtres{padding:10px 12px}
+  #tcGrille{grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px;padding:12px}
+  .o-recap{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px;padding:64px 12px 8px}
+  .cl-livre{flex-wrap:wrap;gap:14px;padding:10px 8px 30px}
+  #clDouble{order:1;padding:8px;border-radius:14px}
+  #clDouble.une .cl-page{--pw:min(calc(100vw - 32px),calc((100vh - 270px) * .74),560px)}
+  .cl-nav{order:2;width:46px;height:46px;font-size:22px}
+  .desktop{display:none!important}
+  #loupe .l-nav{display:none}
+  .l-carte{height:min(70vh,calc((100vw - 28px) * 1.397))}
+}
+@media print{
+  @page{size:A4 portrait;margin:0}
+  body{background:#fff}
+  .app,dialog,.plein,#toast{display:none!important}
+  #print-root{display:block}
+  .page{width:210mm;height:297mm;overflow:hidden;page-break-after:always;break-after:page}
+  .page:last-child{page-break-after:auto;break-after:auto}
+  .page svg{display:block;width:210mm;height:297mm}
+}
+</style>
+<script src="polices.js"></script>
+<script src="donnees.js"></script>
+<script src="moteur.js"></script>
+</head>
+<body data-vue="etagere">
+<div class="app">
+<header>
+  <a class="logo" href="#/" aria-label="Mémodex, retour à l’étagère">MÉMODEX</a>
+  <nav class="onglets" aria-label="Vues">
+    <a href="#/" data-vue="etagere">Étagère</a>
+    <a href="#/classeur" data-vue="classeur">Classeur</a>
+    <a href="#/cartes" data-vue="cartes"><span class="long">Toutes les </span>cartes</a>
+  </nav>
+  <span class="spacer"></span>
+  <button type="button" class="rappel" id="partageEtat" hidden></button>
+  <button type="button" class="rappel" id="rappel"></button>
+  <span class="etat" id="etat">—</span>
+  <button class="btn" id="btnMenu" aria-label="Sauvegarde et réglages">⚙<span class="long"> Réglages</span></button>
+</header>
+<div id="banniere" hidden><span id="banniereTxt"></span><button class="btn primaire" id="banniereBtn" type="button">Se connecter avec Google</button></div>
+
+<!-- Étagère -->
+<main id="vEtagere" class="vue">
+  <div class="titreVue"><div><h1>Votre étagère</h1></div><div class="sous" id="etagereSous"></div><span class="spacer"></span><button class="btn primaire desktop" id="btnNouvelle" type="button">+ Nouvelle collection</button></div>
+  <div id="rayons"></div>
+</main>
+
+<!-- Classeur -->
+<main id="vClasseur" class="vue">
+  <div class="cl-barre"><select id="clAller" aria-label="Aller à une collection"></select><span id="clPage"></span></div>
+  <div class="cl-livre" id="clLivre">
+    <button class="cl-nav" id="clPrec" type="button" aria-label="Page précédente">‹</button>
+    <div id="clDouble"></div>
+    <button class="cl-nav" id="clSuiv" type="button" aria-label="Page suivante">›</button>
+  </div>
+</main>
+
+<!-- Toutes les cartes -->
+<main id="vCartes" class="vue">
+  <div id="tcCopier" hidden><span id="tcCopierTxt"></span><button class="btn" id="tcCopierAnnuler" type="button">Annuler</button></div>
+  <div class="tc-filtres">
+    <input type="search" id="tcRecherche" placeholder="Rechercher un nom, un mot…" aria-label="Rechercher">
+    <select id="tcType" aria-label="Type de carte"></select>
+    <select id="tcTheme" aria-label="Thème"></select>
+    <select id="tcRarete" aria-label="Rareté"></select>
+    <select id="tcCollection" aria-label="Collection"></select>
+    <span id="tcCompte"></span>
+  </div>
+  <div id="tcGrille"></div>
+</main>
+
+<!-- Atelier -->
+<div id="vAtelier" class="vue">
+  <div class="sousbarre">
+    <a class="retour" href="#/">← Étagère</a>
+    <div class="coll" id="atCollection"></div>
+    <span class="spacer"></span>
+    <div class="outilsAtelier">
+      <button class="btn" id="btnReglagesCollection" type="button">Réglages de la collection</button>
+      <button class="btn primaire" id="btnImprimer" type="button">Imprimer la collection</button>
+      <button class="btn" id="btnPng" type="button">PNG de la carte</button>
+      <button class="btn" id="btnPngSerie" type="button">PNG de la collection (.zip)</button>
+    </div>
+  </div>
+  <main class="atelier">
+    <aside id="liste">
+      <h2 id="titreSerie">Cartes</h2>
+      <div class="ajout"><select id="selNouvelle" aria-label="Type de carte à ajouter"><option value="moment">Moment</option><optgroup label="Atouts"><option value="objet">Atout · Objet</option><option value="lieu">Atout · Lieu</option><option value="personnage">Atout · Personnage</option><option value="citation">Atout · Citation</option></optgroup><optgroup label="Bonus"><option value="theme">Carte thème</option></optgroup></select><button class="btn primaire" id="btnAjouter">Ajouter</button></div>
+      <div id="barreSel" hidden><label class="check"><input type="checkbox" id="selTout"> Tout sélectionner</label><button class="btn" id="btnSupprSel" type="button" disabled>Supprimer</button></div>
+      <div id="cartes"></div>
+      <button class="lien" id="btnCopierDepuis" type="button">+ Copier une carte d’une autre collection</button><br>
+      <button class="lien" id="btnThemes" type="button">+ Ajouter les 9 cartes thème</button>
+    </aside>
+    <section id="scene">
+      <div class="outils">
+        <div class="seg"><button id="mUne" class="on">Une carte</button><button id="mToutes">Toutes les cartes</button></div>
+        <div class="seg seule"><button id="vRecto" class="on">Recto</button><button id="vVerso">Verso</button></div>
+        <label class="check seule"><input type="checkbox" id="chkFondPerdu"> Fond perdu</label>
+        <label class="check seule"><input type="checkbox" id="chkHolo" checked> Effet holo</label>
+      </div>
+      <div id="grille" hidden></div>
+      <div class="aide grilleAide">Clique une carte pour la modifier à droite. Double-clique pour l'ouvrir en grand.</div>
+      <div id="apercu"><div id="zoneSvg"></div><div id="holo" class="holo"></div></div>
+      <div id="avert"></div>
+      <div class="aide" id="aideImage"></div>
+    </section>
+    <aside id="form"></aside>
+  </main>
+  <div class="atelier-mobile">La création des cartes se fait sur ordinateur.<br><br><a class="btn" href="#/">Retour à l’étagère</a></div>
+</div>
+</div>
+
+<!-- Ouverture d'un booster -->
+<div id="ouverture" class="plein" hidden>
+  <button class="fermer" id="oFermer" type="button" aria-label="Fermer">✕</button>
+  <div class="o-titre" id="oTitre"></div>
+  <div id="oScene"></div>
+  <div class="o-bas"><div id="oAide"></div><div id="oActions"></div></div>
+</div>
+
+<!-- Loupe : une carte en grand -->
+<div id="loupe" class="plein" hidden>
+  <button class="fermer" id="lFermer" type="button" aria-label="Fermer">✕</button>
+  <div class="l-zone">
+    <button class="l-nav" id="lPrec" type="button" aria-label="Carte précédente">‹</button>
+    <div class="l-carte" id="lCarte"><div class="l-svg"></div><div class="holo"></div></div>
+    <button class="l-nav" id="lSuiv" type="button" aria-label="Carte suivante">›</button>
+  </div>
+  <div class="o-bas"><div id="lInfo"></div><div id="oActions2" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn desktop" id="lModifier" type="button">Modifier dans l’atelier</button><button class="btn desktop" id="lCopier" type="button">Copier dans une collection…</button></div></div>
+</div>
+
+<!-- Nouvelle collection / réglages de la collection -->
+<dialog id="dlgCollection" class="large">
+  <h3 id="dcTitre">Nouvelle collection</h3>
+  <div class="dc">
+    <div class="dc-form">
+      <div class="seg" id="dcType"><button type="button" data-type="mensuelle">Mensuelle</button><button type="button" data-type="perso">Personnalisée</button></div>
+      <div id="dcMensuelle">
+        <div class="ligne"><label class="champ"><span>Mois</span><select id="dcMois"></select></label><label class="champ"><span>Année</span><input type="number" id="dcAnnee" min="2000" max="2100"></label></div>
+        <div class="petit">Le nom, le symbole du mois et la numérotation (par exemple « DÉC. 2026 · 001/009 ») se font tout seuls.</div>
+      </div>
+      <div id="dcPerso">
+        <label class="champ"><span>Nom de la collection</span><input type="text" id="dcNom" maxlength="30" placeholder="Vacances à Rome"></label>
+        <div class="champ"><span>Symbole (en bas des cartes et sur le booster)</span><div class="symboles" id="dcSymboles"></div><input type="file" id="dcSymFichier" accept="image/*" hidden></div>
+        <label class="champ"><span>Mot devant les numéros</span><input type="text" id="dcPrefixe" maxlength="16"></label>
+      </div>
+      <label class="champ"><span>Date de création (sert à ranger les collections)</span><input type="date" id="dcDate"></label>
+      <h4>L’avant du booster</h4>
+      <div class="ligne"><label class="champ"><span>Titre</span><input type="text" id="dcTitreB" maxlength="22"></label><label class="champ"><span>Sous-titre</span><input type="text" id="dcSous" maxlength="26"></label></div>
+      <div class="champ"><span>Image au centre du booster (sinon, le symbole)</span><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="dcImgBtn">Choisir une image…</button><button class="btn" type="button" id="dcImgRetirer">Retirer l’image</button></div><input type="file" id="dcImgFichier" accept="image/*" hidden></div>
+      <div id="dcErreur"></div>
+    </div>
+    <div class="dc-apercu">
+      <div id="dcBooster"></div>
+      <div class="dc-pied"><div class="t">Bas des cartes</div><div id="dcPied"></div><div class="dc-leg"><span class="m1">▢ Symbole</span><span class="m2">▢ Mot et numéro</span></div></div>
+    </div>
+  </div>
+  <div class="actions"><button class="btn danger" type="button" id="dcSupprimer">Supprimer la collection</button><span class="spacer"></span><button class="btn" type="button" id="dcAnnuler">Annuler</button><button class="btn primaire" type="button" id="dcValider">Créer la collection</button></div>
+</dialog>
+
+<dialog id="dlgImprimer">
+  <h3>Imprimer la collection</h3>
+  <div class="petit">Les pages s'ouvrent dans la fenêtre d'impression du navigateur. Choisis ton imprimante, ou « Enregistrer au format PDF ».</div>
+  <div class="opts">
+    <label class="check"><input type="radio" name="quoi" value="serie" checked> Toutes les cartes de la collection</label>
+    <label class="check"><input type="radio" name="quoi" value="carte"> Seulement la carte affichée</label>
+  </div>
+  <div class="opts">
+    <label class="check"><input type="checkbox" id="pCartes" checked> Les cartes : rectos puis versos (9 par page A4)</label>
+    <label class="champ" style="margin:4px 0 0"><span>Booster de la collection</span><select id="pBooster"><option value="1">Un booster</option><option value="2">Deux boosters (sur la même feuille)</option><option value="0">Pas de booster</option></select></label>
+    <label class="check"><input type="checkbox" id="pTest"> Page de test d'alignement recto/verso</label>
+  </div>
+  <div class="petit"><b>Dans la fenêtre d'impression :</b> échelle 100 % (ou « Taille réelle »), marges « Aucune », impression recto verso « retourner sur le bord long ». Si ton imprimante n'imprime pas en recto verso, imprime les pages impaires, remets les feuilles, puis les pages paires.</div>
+  <div class="actions"><button class="btn" id="pAnnuler">Annuler</button><button class="btn primaire" id="pGo">Imprimer</button></div>
+</dialog>
+
+<dialog id="dlgCopier">
+  <h3>Copier la carte dans…</h3>
+  <div class="cp-liste" id="cpListe"></div>
+  <div class="actions"><button class="btn" id="cpAnnuler" type="button">Annuler</button></div>
+</dialog>
+
+<dialog id="dlgMenu">
+  <h3>Sauvegarde et réglages</h3>
+  <h4>Classeur partagé (Google Drive)</h4>
+  <div class="petit" id="pEtat" style="font-weight:700">—</div>
+  <div class="opts">
+    <button class="btn primaire" id="pConnecter" type="button">Se connecter avec Google</button>
+    <button class="btn" id="pDossier" type="button" hidden>Changer de dossier partagé…</button>
+  </div>
+  <h4>Sauvegarde dans un fichier</h4>
+  <div class="petit">Les cartes sont enregistrées en continu dans votre dossier Google Drive, avec une copie par jour. Tu peux aussi exporter un fichier de sauvegarde à garder ailleurs : il contient toutes les cartes et toutes les images.</div>
+  <div class="opts">
+    <button class="btn" id="mExporter">Exporter une sauvegarde (.json)</button>
+    <button class="btn" id="mAjouter">Ajouter des cartes depuis un fichier…</button>
+    <button class="btn" id="mImporter">Remplacer tout par une sauvegarde…</button>
+    <input type="file" id="fichierSauvegarde" accept=".json,application/json" hidden>
+    <input type="file" id="fichierAjout" accept=".json,application/json" hidden>
+  </div>
+  <h4>Alignement du verso</h4>
+  <div class="petit">Après la page de test : si le verso est décalé, entre le décalage mesuré (en mm, positif = vers la droite / vers le bas).</div>
+  <div class="ligne" style="margin-top:8px"><label class="champ"><span>Décalage X (mm)</span><input type="number" step="0.1" id="mDecX"></label><label class="champ"><span>Décalage Y (mm)</span><input type="number" step="0.1" id="mDecY"></label></div>
+  <div class="actions"><button class="btn primaire" id="mFermer">Fermer</button></div>
+</dialog>
+
+<div id="toast" hidden><span id="toastTxt"></span><button type="button" id="toastAction">Annuler</button></div>
+<div id="print-root"></div>
+<script src="config.js"></script>
+<script src="drive.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
