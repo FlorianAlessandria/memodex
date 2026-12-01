@@ -237,9 +237,15 @@ const SYM_THEMES = {
 THEMES.filter(t => t.id !== 'quotidien').forEach(t => SYMBOLES.push(Object.assign({ id: 't-' + t.id, nom: t.nom, groupe: 'themes' }, SYM_THEMES[t.id] || { glyph: t.glyph, c: t.c, k: t.k })));
 const SYM = {}; SYMBOLES.forEach(s => { SYM[s.id] = s; });
 // Dessine un symbole (de la liste, d'un mois, ou une image importée) dans un carré de « size ».
-function symbole(s, x, y, size) {
+// Une image importée est toujours dans un cercle, comme au centre du booster.
+// p : préfixe des identifiants SVG (une image a besoin d'un cercle de découpe à son nom).
+let symN = 0;
+function symbole(s, x, y, size, p) {
   if (!s) return '';
-  if (s.image) return `<image href="${esc(s.image)}" x="${f1(x)}" y="${f1(y)}" width="${f1(size)}" height="${f1(size)}" preserveAspectRatio="xMidYMid meet"/>`;
+  if (s.image) {
+    const id = (p || 'sy' + (++symN) + '_') + 'symc', r = size / 2, cx = x + r, cy = y + r;
+    return `<defs><clipPath id="${id}"><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}"/></clipPath></defs><image href="${esc(s.image)}" x="${f1(x)}" y="${f1(y)}" width="${f1(size)}" height="${f1(size)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r - size * 0.035)}" fill="none" stroke="#C9A24C" stroke-width="${f1(size * 0.07)}"/>`;
+  }
   const d = s.glyph ? GLYPHS[s.glyph] : s.d;
   let b = `<path d="${d}" fill="${s.k}" fill-opacity="0.35" transform="translate(0 0.8)"/><path d="${d}" fill="${s.c}"/>`;
   if (s.d2) b += `<path d="${s.d2}" fill="${s.c2}"/>`;
@@ -284,7 +290,7 @@ function pied(card, ctx, x0, w, base, theme, ink) {
     const f = fnt('N', 800, 12);
     const tw = width(num, f);
     s += T(right - 18, base, num, f, ink, { anchor: 'end' });
-    s += symbole(ctx.symbole || MOIS[(ctx.mois || 11) - 1], right - 18 - tw - 20, base - 12, 15);
+    s += symbole(ctx.symbole || MOIS[(ctx.mois || 11) - 1], right - 18 - tw - 20, base - 12, 15, ctx.p);
   }
   if (card.rarete && RAR[card.rarete]) s += rareteSym(RAR[card.rarete], right - 13, base - 11, 13);
   return s;

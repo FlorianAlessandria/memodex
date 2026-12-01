@@ -61,10 +61,11 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3-svg{position:absolute;inset:0;display:block}
 .c3-svg svg{width:100%;height:100%;display:block}
 .c3-fx{position:absolute;inset:0;display:block;border-radius:6.35%/4.55%;pointer-events:none}
-/* brillances, seulement pour les cartes spéciales. Elles sont dans un cadre aux coins arrondis,
-   un peu plus grandes que la carte : au repos, elles dérivent lentement (animation légère, gérée
-   par la carte graphique) ; au survol, elles suivent le pointeur. */
-.c3-cadre{overflow:hidden}
+/* Brillances des cartes spéciales. Chaque couche est dans un cadre découpé aux coins arrondis
+   (clip-path : fiable même quand la carte penche en 3D) et porte elle-même son mode de fusion.
+   La couche est un peu plus grande que la carte : au repos elle dérive lentement (animation
+   gérée par la carte graphique) ; au survol, elle suit le pointeur. */
+.c3-cadre{overflow:hidden;-webkit-clip-path:inset(0 round 6.35% / 4.55%);clip-path:inset(0 round 6.35% / 4.55%)}
 .c3-foil,.c3-pail{position:absolute;inset:-25%;display:block;background-repeat:no-repeat}
 .c3-foil{background-position:var(--mx) var(--my)}
 .c3.vivant .c3-foil,.c3.vivant .c3-pail{animation:derive 7s ease-in-out infinite alternate;will-change:transform}
@@ -72,18 +73,24 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3.actif .c3-foil,.c3.actif .c3-pail{animation-play-state:paused}
 @keyframes derive{from{transform:translate(-9%,-6%)}to{transform:translate(9%,6%)}}
 /* rare : un reflet de lumière qui glisse */
-.c3[data-r=rare] .c3-foil{background-image:linear-gradient(115deg,transparent 33%,rgba(0,0,0,.16) 41%,rgba(255,255,255,.95) 47%,rgba(255,255,255,.5) 50%,rgba(0,0,0,.12) 56%,transparent 63%);background-size:200% 200%;mix-blend-mode:overlay;opacity:calc(.4 + var(--o) * .6)}
-/* holo : un arc-en-ciel nacré */
-.c3[data-r=holo] .c3-foil{background-image:repeating-linear-gradient(110deg,hsl(0 90% 60%) 0%,hsl(50 95% 55%) 3%,hsl(120 80% 50%) 6%,hsl(190 90% 55%) 9%,hsl(260 85% 65%) 12%,hsl(320 90% 62%) 15%,hsl(360 90% 60%) 18%);background-size:150% 150%;mix-blend-mode:color;opacity:calc(.24 + var(--o) * .24)}
-/* full art et secrète : une dorure texturée */
-.c3[data-r=full-art] .c3-foil,.c3[data-r=secrete] .c3-foil{background-image:linear-gradient(120deg,#6e4f14 0%,#f7e3a2 28%,#fff6d2 43%,#c9a24c 55%,#f2d68a 75%,#7a5a18 100%);background-size:200% 200%;mix-blend-mode:overlay;opacity:calc(.36 + var(--o) * .38)}
-.c3[data-r=secrete] .c3-foil{opacity:calc(.48 + var(--o) * .37)}
-/* promo : des reflets pastel */
-.c3[data-r=promo] .c3-foil{background-image:linear-gradient(125deg,#ff9ad8 0%,#9ae6ff 25%,#ffe58a 50%,#c6a8ff 75%,#ff9ad8 100%);background-size:200% 200%;mix-blend-mode:color;opacity:calc(.2 + var(--o) * .2)}
-/* paillettes (holo) et texture de la dorure (full art, secrète) */
-.c3-pail{opacity:calc(.35 + var(--o) * .5)}
+.c3[data-r=rare] .c3-cf{mix-blend-mode:overlay;opacity:calc(.4 + var(--o) * .6)}
+.c3[data-r=rare] .c3-foil{background-image:linear-gradient(115deg,transparent 33%,rgba(0,0,0,.16) 41%,rgba(255,255,255,.95) 47%,rgba(255,255,255,.5) 50%,rgba(0,0,0,.12) 56%,transparent 63%);background-size:200% 200%}
+/* holo : un arc-en-ciel nacré, avec des paillettes */
+.c3[data-r=holo] .c3-cf{mix-blend-mode:color;opacity:calc(.24 + var(--o) * .24)}
+.c3[data-r=holo] .c3-foil{background-image:repeating-linear-gradient(110deg,hsl(0 90% 60%) 0%,hsl(50 95% 55%) 3%,hsl(120 80% 50%) 6%,hsl(190 90% 55%) 9%,hsl(260 85% 65%) 12%,hsl(320 90% 62%) 15%,hsl(360 90% 60%) 18%);background-size:150% 150%}
 .c3[data-r=holo] .c3-pail{background-image:radial-gradient(circle,#fff 0 1px,rgba(110,90,150,.3) 1.4px,transparent 2px),radial-gradient(circle,#fff 0 .7px,rgba(110,90,150,.25) 1.1px,transparent 1.6px),radial-gradient(circle,#fff6d8 0 1.1px,rgba(150,120,60,.3) 1.5px,transparent 2.1px);background-repeat:repeat;background-size:17px 21px,29px 23px,41px 47px;background-position:0 0,7px 11px,23px 5px}
-.c3[data-r=full-art] .c3-pail,.c3[data-r=secrete] .c3-pail{background-image:radial-gradient(circle,#fffbe8 0 .9px,transparent 1.6px),repeating-linear-gradient(45deg,rgba(255,255,255,0) 0 3px,rgba(255,244,205,.55) 3px 4px);background-repeat:repeat;background-size:23px 27px,auto;mix-blend-mode:overlay}
+/* full art et secrète : une dorure texturée */
+.c3[data-r=full-art] .c3-cf{mix-blend-mode:overlay;opacity:calc(.36 + var(--o) * .38)}
+.c3[data-r=secrete] .c3-cf{mix-blend-mode:overlay;opacity:calc(.48 + var(--o) * .37)}
+.c3[data-r=full-art] .c3-foil,.c3[data-r=secrete] .c3-foil{background-image:linear-gradient(120deg,#6e4f14 0%,#f7e3a2 28%,#fff6d2 43%,#c9a24c 55%,#f2d68a 75%,#7a5a18 100%);background-size:200% 200%}
+.c3[data-r=full-art] .c3-cp,.c3[data-r=secrete] .c3-cp{mix-blend-mode:overlay}
+.c3[data-r=full-art] .c3-pail,.c3[data-r=secrete] .c3-pail{background-image:radial-gradient(circle,#fffbe8 0 .9px,transparent 1.6px),repeating-linear-gradient(45deg,rgba(255,255,255,0) 0 3px,rgba(255,244,205,.55) 3px 4px);background-repeat:repeat;background-size:23px 27px,auto}
+/* promo : des reflets pastel */
+.c3[data-r=promo] .c3-cf{mix-blend-mode:color;opacity:calc(.2 + var(--o) * .2)}
+.c3[data-r=promo] .c3-foil{background-image:linear-gradient(125deg,#ff9ad8 0%,#9ae6ff 25%,#ffe58a 50%,#c6a8ff 75%,#ff9ad8 100%);background-size:200% 200%}
+.c3-cp{opacity:calc(.35 + var(--o) * .5)}
+/* cartes sans brillance : un très léger reflet de carton, seulement quand la carte bouge */
+.c3-carton{background:linear-gradient(115deg,rgba(255,255,255,0) 36%,rgba(255,255,255,.13) 46%,rgba(255,255,255,.18) 50%,rgba(255,255,255,.13) 54%,rgba(255,255,255,0) 64%);background-size:250% 250%;background-repeat:no-repeat;background-position:var(--mx) var(--my);opacity:var(--o)}
 /* étoiles qui scintillent : secrète, promo */
 .c3-etoiles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;display:block}
 .c3.vivant .c3-etoiles{will-change:transform}
@@ -352,6 +359,7 @@ legend{font-family:Fredoka,sans-serif;font-weight:600;font-size:14px;padding:0 6
 .champ{display:flex;flex-direction:column;gap:4px;margin-bottom:9px}
 .champ:last-child{margin-bottom:0}
 .champ>span{font-size:12px;font-weight:800;color:var(--doux)}
+.champ>span small{font-weight:700;opacity:.8}
 .champ input[type=text],.champ input[type=number],.champ input[type=date],.champ select,.champ textarea{width:100%;border:1px solid var(--ligne);border-radius:9px;padding:7px 9px;background:#fff}
 .champ textarea{resize:vertical;min-height:52px}
 .champ.trop input,.champ.trop textarea{border-color:var(--err);background:#FFF2F0}
@@ -420,7 +428,8 @@ dialog .actions .spacer{flex:1}
 .dc-apercu.cible-booster #dcBooster{filter:drop-shadow(0 0 16px rgba(244,221,152,.85)) drop-shadow(0 12px 16px rgba(0,0,0,.45));transform:scale(1.04)}
 .dc-apercu.cible-booster .dc-carte-zone{opacity:.4}
 .dc-apercu.cible-cartes #dcBooster{opacity:.4}
-.dc-apercu.cible-cartes .dc-loupe{transform:scale(1.08);filter:drop-shadow(0 0 14px rgba(244,221,152,.85))}
+.dc-apercu.cible-cartes .dc-loupe,.dc-apercu.cible-tout .dc-loupe{transform:scale(1.08);filter:drop-shadow(0 0 14px rgba(244,221,152,.85))}
+.dc-apercu.cible-tout #dcBooster{filter:drop-shadow(0 0 16px rgba(244,221,152,.85)) drop-shadow(0 12px 16px rgba(0,0,0,.45));transform:scale(1.04)}
 .dc-legende{font-size:12.5px;font-weight:700;text-align:center;min-height:18px;color:#C9D3F2}
 #dcErreur{color:var(--err);font-weight:800;font-size:13px;margin-top:6px}
 .cp-liste{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto}
@@ -586,23 +595,21 @@ dialog .actions .spacer{flex:1}
         <div class="petit">Le nom, le symbole du mois, la numérotation (par exemple « DÉC. 2026 · 001/009 ») et le booster se font tout seuls.</div>
       </div>
       <div id="dcPerso">
-        <div class="dc-etape"><span class="dc-num">1</span>Nom et date</div>
-        <div class="dc-bloc">
-          <div class="ligne"><label class="champ" style="flex:1.6"><span>Nom de la collection</span><input type="text" id="dcNom" maxlength="30" placeholder="Vacances à Rome"></label><label class="champ"><span>Date de création</span><input type="date" id="dcDate"></label></div>
-        </div>
-        <div class="dc-etape"><span class="dc-num">2</span>Sur les cartes</div>
-        <div class="dc-bloc" data-zone="cartes">
-          <div class="champ"><span>Symbole, en bas de chaque carte</span><div class="symboles" id="dcSymboles"></div><input type="file" id="dcSymFichier" accept="image/*" hidden></div>
-          <div class="champ"><div class="champ-tete"><span>Mot devant les numéros</span><label class="auto-case"><input type="checkbox" id="dcPrefixeAuto"> Comme le nom</label></div><input type="text" id="dcPrefixe" maxlength="16" aria-label="Mot devant les numéros"></div>
-        </div>
-        <div class="dc-etape"><span class="dc-num">3</span>Sur le booster</div>
         <div class="dc-bloc" data-zone="booster">
-          <div class="champ"><span>Au centre du booster</span><div class="dc-centres" id="dcCentre"><button type="button" class="dc-centre" data-centre="symbole"><span class="dc-sceau" id="dcSceauSym"></span>Le symbole</button><button type="button" class="dc-centre" data-centre="image"><span class="dc-sceau" id="dcSceauImg">+</span>Une photo</button><button class="lien" type="button" id="dcImgBtn" hidden>Changer la photo…</button></div><input type="file" id="dcImgFichier" accept="image/*" hidden></div>
-          <div class="champ"><div class="champ-tete"><span>Titre</span><label class="auto-case"><input type="checkbox" id="dcTitreAuto"> Comme le nom</label></div><input type="text" id="dcTitreB" maxlength="22" aria-label="Titre du booster"></div>
-          <div class="champ"><div class="champ-tete"><span>Sous-titre</span><label class="auto-case"><input type="checkbox" id="dcSousAuto"> Mois et année</label></div><input type="text" id="dcSous" maxlength="26" aria-label="Sous-titre du booster"></div>
+          <label class="champ"><span>Nom du booster</span><input type="text" id="dcNom" maxlength="26" placeholder="Vacances à Rome"></label>
+          <label class="champ"><span>Sous-titre</span><input type="text" id="dcSous" maxlength="26" placeholder="Un été en Italie"></label>
+        </div>
+        <div class="dc-bloc">
+          <label class="champ"><span>Date de création <small>(sert à ranger les collections)</small></span><input type="date" id="dcDate"></label>
+        </div>
+        <div class="dc-bloc" data-zone="tout">
+          <div class="champ"><span>Logo : au centre du booster et en bas des cartes</span><div class="symboles" id="dcSymboles"></div><input type="file" id="dcSymFichier" accept="image/*" hidden></div>
+        </div>
+        <div class="dc-bloc" data-zone="cartes">
+          <label class="champ"><span>Nom sur les cartes, devant les numéros</span><input type="text" id="dcPrefixe" maxlength="16" placeholder="ROME"></label>
         </div>
       </div>
-      <div class="dc-secret" id="dcSecret" hidden>🔒 Cette collection restera en préparation : l’autre ne verra qu’un booster gris, sans rien dessus, jusqu’à ce que tu indiques sur l’étagère que tu l’as offerte.</div>
+      <div class="dc-secret" id="dcSecret" hidden></div>
       <div id="dcErreur"></div>
     </div>
     <div class="dc-apercu" id="dcApercu">

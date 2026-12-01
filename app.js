@@ -72,17 +72,18 @@ function promos() {
 }
 const numerosDe = serie => (serie ? M.numeros(cartesDe(serie), prefixeDe(serie), promos()) : {});
 const queThemes = s => { const l = cartesDe(s); return l.length > 0 && l.every(c => c.categorie === 'theme'); };
-// Réglages du booster d'une collection (avant personnalisable, le reste est fixe).
+// Réglages du booster d'une collection. Personnalisée : son nom en titre, son sous-titre, et son
+// logo au centre (le même qu'en bas des cartes ; une image se met dans le cercle).
 function boosterCfg(s) {
   const th = queThemes(s), b = s.booster || {}, mens = s.type === 'mensuelle';
-  const [a, m] = dateDe(s).split('-').map(Number);
+  const sym = symboleDe(s), img = sym && sym.image ? sym.image : null;
   return {
     entete: mens ? 'Booster de souvenirs' : 'Édition spéciale',
-    grand: (b.titre || '').trim() || (mens ? `${NOMS_MOIS[s.mois - 1]} ${s.annee}` : nomDe(s)),
-    petit: (b.sousTitre || '').trim() || (mens ? 'Série du mois' : (m ? `${NOMS_MOIS[m - 1]} ${a}` : '')),
+    grand: mens ? ((b.titre || '').trim() || `${NOMS_MOIS[s.mois - 1]} ${s.annee}`) : nomDe(s),
+    petit: mens ? ((b.sousTitre || '').trim() || 'Série du mois') : (b.sousTitre || '').trim(),
     bandeau: th ? 'Cartes thème' : 'Cartes souvenirs',
-    embleme: th && !b.image ? 'themes' : 'symbole',
-    symbole: symboleDe(s), image: b.image || null,
+    embleme: th && !img ? 'themes' : 'symbole',
+    symbole: img ? null : sym, image: img,
     libelle: prefixeDe(s), legende: th ? 'themes' : 'raretes'
   };
 }
@@ -90,7 +91,13 @@ function normaliserCollection(s) {
   s.cartes = Array.isArray(s.cartes) ? s.cartes : [];
   s.booster = Object.assign({ titre: '', sousTitre: '', image: null }, s.booster || {});
   if (s.type === 'mensuelle') { s.annee = +s.annee || new Date().getFullYear(); s.mois = Math.min(12, Math.max(1, +s.mois || 1)); }
-  else { s.type = 'perso'; s.nom = s.nom || 'Sans nom'; s.symbole = s.symbole || { id: 'coeur' }; }
+  else {
+    s.type = 'perso'; s.nom = s.nom || 'Sans nom'; s.symbole = s.symbole || { id: 'coeur' };
+    // Un seul logo pour le booster et les cartes : l'ancienne image du centre du booster devient le logo,
+    // et le titre du booster est le nom de la collection.
+    if (s.booster.image) { if (!s.symbole.image) s.symbole = { image: s.booster.image }; s.booster.image = null; }
+    if (s.booster.titre) s.booster.titre = '';
+  }
   if (!s.date) s.date = s.type === 'mensuelle' ? `${s.annee}-${pad2(s.mois)}-01` : aujourdhui();
   if (s.prefixe == null) s.prefixe = '';
 }
@@ -304,7 +311,7 @@ const svgBooster = (serie, p, vb) => M.boosterFace(boosterCfg(serie), p || prefi
 const svgSymbole = (sym, taille) => `<svg class="symb" viewBox="0 0 24 24" width="${taille}" height="${taille}" aria-hidden="true">${M.symbole(sym, 0, 0, 24)}</svg>`;
 // ================= Cartes vivantes =================
 // Partout (booster, toutes les cartes, loupe, atelier), une carte a du relief : elle s'incline
-// sous la souris ou le doigt. Seules les cartes spéciales brillent : rare (reflet de lumière), holo (arc-en-ciel nacré
+// sous la souris ou le doigt, avec un très léger reflet de carton. Seules les cartes spéciales brillent : rare (reflet de lumière), holo (arc-en-ciel nacré
 // et paillettes), full art (dorure texturée), secrète (or et étoiles qui scintillent),
 // promo (reflets pastel étoilés).
 const rareteFx = c => (!c ? '' : ['holo', 'full-art', 'secrete'].includes(c.rarete) ? c.rarete : c.promo ? 'promo' : c.rarete === 'rare' ? 'rare' : '');
@@ -320,8 +327,9 @@ const ETOILES_SVG = (() => {
   function f2(n) { return Math.round(n * 10) / 10; }
 })();
 function couchesFx(r) {
-  let h = '';
-  if (r) h += `<div class="c3-fx c3-cadre"><div class="c3-foil"></div>${r === 'holo' || r === 'full-art' || r === 'secrete' ? '<div class="c3-pail"></div>' : ''}</div>`;
+  if (!r) return '<div class="c3-fx c3-carton"></div>';   // carte simple : un léger reflet de carton
+  let h = '<div class="c3-fx c3-cadre c3-cf"><div class="c3-foil"></div></div>';
+  if (r === 'holo' || r === 'full-art' || r === 'secrete') h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';
   if (r === 'secrete' || r === 'promo') h += ETOILES_SVG;
   return h;
 }
@@ -880,43 +888,20 @@ function imprimerTest() {
 function telecharger(blob, nom) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 // ================= Nouvelle collection / réglages de la collection =================
 // Mensuelle : le mois, l'année et la date de création ; tout le reste se fait seul.
-// Personnalisée, dans l'ordre : 1. nom et date · 2. sur les cartes (symbole, mot devant les
-// numéros) · 3. sur le booster (image du centre, titre, sous-titre).
-// Les champs automatiques ont une case cochée (« Comme le nom », « Le 1er du mois »…) :
-// cochée, le champ se remplit tout seul ; décochée, on écrit ce qu'on veut.
+// Personnalisée, et rien de plus : le nom du booster (c'est aussi le nom de la collection), son
+// sous-titre, la date de création (pour ranger les collections), le logo (un dessin ou une
+// image ; le même au centre du booster et en bas des cartes) et le nom sur les cartes, devant
+// les numéros (obligatoire).
 // Un brouillon est modifié pendant qu'on remplit le formulaire ; l'aperçu (le booster et une
 // vraie carte, avec une loupe sur son pied) suit en direct. Rien n'est enregistré avant
 // « Créer » ou « Enregistrer ».
-const DC = { k: null, b: null, dateAuto: false, auto: { prefixe: true, titre: true, sous: true }, imgGardee: null, imgEx: null };
-const CHAMPS_AUTO = [['prefixe', '#dcPrefixe', '#dcPrefixeAuto'], ['titre', '#dcTitreB', '#dcTitreAuto'], ['sous', '#dcSous', '#dcSousAuto']];
-function valeursAuto() {
-  const b = DC.b, [a, m] = String(b.date || aujourdhui()).split('-').map(Number);
-  return { prefixe: (b.nom || '').toUpperCase().slice(0, 16), titre: b.nom || '', sous: m ? `${NOMS_MOIS[m - 1]} ${a}` : '' };
-}
-const lireChamp = k => (k === 'prefixe' ? DC.b.prefixe : k === 'titre' ? DC.b.booster.titre : DC.b.booster.sousTitre) || '';
-function ecrireChamp(k, v) { if (k === 'prefixe') DC.b.prefixe = v; else if (k === 'titre') DC.b.booster.titre = v; else DC.b.booster.sousTitre = v; }
-function majChampsAuto() {
-  const v = valeursAuto();
-  CHAMPS_AUTO.forEach(([k, sel, cas]) => {
-    const inp = $(sel);
-    $(cas).checked = DC.auto[k]; inp.disabled = DC.auto[k];
-    if (DC.auto[k]) inp.value = v[k];
-    inp.placeholder = v[k];
-  });
-  $('#dcDateMAuto').checked = DC.dateAuto; $('#dcDateM').disabled = DC.dateAuto;
-}
+const DC = { k: null, b: null, dateAuto: false, imgEx: null };
+const prefixeAuto = nom => String(nom || '').toUpperCase().slice(0, 16);
 function remplirSymboles() {
   const y = DC.b.symbole || {};
   const groupes = [['dessins', 'Dessins'], ['mois', 'Mois'], ['themes', 'Thèmes']];
   $('#dcSymboles').innerHTML = groupes.map(([g, nom]) => `<div class="groupe">${nom}</div>` + M.SYMBOLES.filter(s => s.groupe === g).map(s => `<button type="button" data-sym="${s.id}" class="${!y.image && y.id === s.id ? 'on' : ''}" title="${esc(s.nom)}" aria-label="${esc(s.nom)}">${svgSymbole(s, 28)}</button>`).join('')).join('') +
-    `<div class="groupe">Ton image</div><button type="button" data-sym="__image" class="importer${y.image ? ' on' : ''}" title="Importer ta propre image" aria-label="Importer ta propre image">${y.image ? svgSymbole({ image: y.image }, 28) : '+'}</button>`;
-}
-function majCentre() {
-  const img = DC.b.booster.image, garde = DC.imgGardee;
-  $$('#dcCentre .dc-centre').forEach(x => x.classList.toggle('on', (x.dataset.centre === 'image') === !!img));
-  $('#dcSceauSym').innerHTML = svgSymbole(symboleDe(Object.assign({}, DC.b, { type: 'perso' })), 34);
-  $('#dcSceauImg').innerHTML = garde ? `<img src="${esc(garde)}" alt="">` : '+';
-  $('#dcImgBtn').hidden = !img;
+    `<div class="groupe">Ton image (dans un cercle)</div><button type="button" data-sym="__image" class="importer${y.image ? ' on' : ''}" title="Importer ta propre image" aria-label="Importer ta propre image">${y.image ? svgSymbole({ image: y.image }, 30) : '+'}</button>`;
 }
 // La carte montrée dans l'aperçu : une vraie carte de la collection, sinon un exemple.
 function carteExemple(s) {
@@ -933,21 +918,24 @@ function carteExemple(s) {
 }
 function ouvrirCollection(k) {
   DC.k = k && S.series[k] ? k : null; DC.imgEx = null;
-  if (DC.k) { DC.b = clone(S.series[DC.k]); normaliserCollection(DC.b); DC.dateAuto = false; }
-  else {
+  if (DC.k) {
+    DC.b = clone(S.series[DC.k]); normaliserCollection(DC.b);
+    DC.dateAuto = DC.b.type === 'mensuelle' && DC.b.date === `${DC.b.annee}-${pad2(DC.b.mois)}-01`;
+    if (DC.b.type === 'perso' && !(DC.b.prefixe || '').trim()) DC.b.prefixe = prefixeAuto(DC.b.nom);
+  } else {
     const d = new Date();
     let a = d.getFullYear(), m = d.getMonth() + 1;
     while (collectionDuMois(a, m)) { m++; if (m > 12) { m = 1; a++; } }   // le mois en cours existe déjà : on propose le suivant
     DC.b = { type: 'mensuelle', annee: a, mois: m, nom: '', symbole: { id: 'coeur' }, prefixe: '', date: `${a}-${pad2(m)}-01`, booster: { titre: '', sousTitre: '', image: null }, cartes: [] };
     DC.dateAuto = true;
   }
-  CHAMPS_AUTO.forEach(([c]) => { DC.auto[c] = !lireChamp(c).trim(); });
-  DC.imgGardee = DC.b.booster.image || null;
   $('#dcTitre').textContent = DC.k ? `Réglages de « ${nomDe(DC.b)} »` : 'Nouvelle collection';
   $('#dcValider').textContent = DC.k ? 'Enregistrer' : 'Créer la collection';
   $('#dcSupprimer').hidden = !DC.k;
   $('#dcType').hidden = !!DC.k;
-  $('#dcSecret').hidden = !!DC.k || !Partage.possible();
+  const secret = !DC.k && Partage.possible();
+  $('#dcSecret').hidden = !secret;
+  if (secret) $('#dcSecret').textContent = `🔒 Elle restera secrète : ${Partage.autre() || 'ton ou ta partenaire'} ne verra qu’un booster gris, sans rien dessus, jusqu’à ce que tu indiques sur l’étagère que tu l’as offerte.`;
   $('#dcMois').innerHTML = NOMS_MOIS.map((n, i) => `<option value="${i + 1}">${n}</option>`).join('');
   // L'image de la carte d'exemple, en petit.
   const ex = DC.k && carteExemple(S.series[DC.k]).carte;
@@ -963,10 +951,11 @@ function remplirFormCollection() {
   $('#dcMensuelle').hidden = b.type !== 'mensuelle'; $('#dcPerso').hidden = b.type === 'mensuelle';
   $('#dcMois').value = b.mois || 1; $('#dcAnnee').value = b.annee || new Date().getFullYear();
   $('#dcNom').value = b.nom || '';
+  $('#dcSous').value = (b.booster && b.booster.sousTitre) || '';
+  $('#dcPrefixe').value = b.prefixe || '';
   $('#dcDate').value = $('#dcDateM').value = b.date || aujourdhui();
-  CHAMPS_AUTO.forEach(([k, sel]) => { $(sel).value = DC.auto[k] ? '' : lireChamp(k); });
-  if (DC.k && b.type === 'mensuelle') DC.dateAuto = b.date === `${b.annee}-${pad2(b.mois)}-01`;
-  remplirSymboles(); majCentre(); majChampsAuto(); majApercuCollection();
+  $('#dcDateMAuto').checked = DC.dateAuto; $('#dcDateM').disabled = DC.dateAuto;
+  remplirSymboles(); majApercuCollection();
 }
 let rafDC = false;
 function majApercuCollection() {
@@ -978,7 +967,7 @@ function majApercuCollection() {
     const { carte, num } = carteExemple(s), sym = symboleDe(s);
     const ctx = p => ({ p, numero: num, symbole: sym, mois: s.mois, vignette: carte.categorie === 'moment' && carte.stade !== 'base' ? { image: null, nom: '' } : undefined });
     $('#dcCarte').innerHTML = arrondir('dcc', M.renderCard(carte, ctx('dcc')).svg);
-    // La loupe, posée sur le pied de la carte : le symbole et le mot devant les numéros.
+    // La loupe, posée sur le pied de la carte : le logo et le nom devant les numéros.
     const tw = M.width(num, M.fnt('N', 800, 12)), droite = 449;
     const x0 = droite - tw - 24, x1 = droite + 4, cx = (x0 + x1) / 2, cy = 666, R = Math.max(44, (x1 - x0) / 2 + 9);
     $('#dcVerre').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${(cx - R).toFixed(1)} ${(cy - R).toFixed(1)} ${(2 * R).toFixed(1)} ${(2 * R).toFixed(1)}"><rect x="-100" y="-100" width="704" height="904" fill="#24315C"/><defs><clipPath id="dcvcoin"><rect width="504" height="704" rx="32"/></clipPath></defs><g clip-path="url(#dcvcoin)">${M.renderCard(carte, ctx('dcv')).svg}</g></svg>`;
@@ -991,8 +980,8 @@ function majApercuCollection() {
 let zoneSurvol = null, zoneFocus = null;
 function majCible() {
   const z = zoneSurvol || zoneFocus, ap = $('#dcApercu');
-  ap.classList.toggle('cible-cartes', z === 'cartes'); ap.classList.toggle('cible-booster', z === 'booster');
-  $('#dcLegende').textContent = z === 'cartes' ? 'En bas de chaque carte (à la loupe)' : z === 'booster' ? 'L’avant du booster' : 'Aperçu en direct';
+  ap.classList.toggle('cible-cartes', z === 'cartes'); ap.classList.toggle('cible-booster', z === 'booster'); ap.classList.toggle('cible-tout', z === 'tout');
+  $('#dcLegende').textContent = z === 'cartes' ? 'En bas de chaque carte (à la loupe)' : z === 'booster' ? 'L’avant du booster' : z === 'tout' ? 'Au centre du booster et en bas des cartes' : 'Aperçu en direct';
 }
 $$('#dlgCollection [data-zone]').forEach(el => {
   el.addEventListener('pointerenter', () => { zoneSurvol = el.dataset.zone; majCible(); });
@@ -1007,55 +996,36 @@ function majDateAuto() {
 }
 $('#dcType').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || DC.k) return;
-  DC.b.type = b.dataset.type; majDateAuto(); remplirFormCollection();
+  DC.b.type = b.dataset.type; DC.dateAuto = true; majDateAuto(); remplirFormCollection();
   if (DC.b.type === 'perso') $('#dcNom').focus();
 });
-$('#dcMois').addEventListener('change', e => { DC.b.mois = +e.target.value; majDateAuto(); majChampsAuto(); majApercuCollection(); });
-$('#dcAnnee').addEventListener('input', e => { if (+e.target.value > 1999) { DC.b.annee = +e.target.value; majDateAuto(); majChampsAuto(); majApercuCollection(); } });
+$('#dcMois').addEventListener('change', e => { DC.b.mois = +e.target.value; majDateAuto(); majApercuCollection(); });
+$('#dcAnnee').addEventListener('input', e => { if (+e.target.value > 1999) { DC.b.annee = +e.target.value; majDateAuto(); majApercuCollection(); } });
 ['#dcDate', '#dcDateM'].forEach(sel => $(sel).addEventListener('input', e => {
   if (!e.target.value) return;
-  DC.b.date = e.target.value; DC.dateAuto = false;
-  majChampsAuto(); majApercuCollection();
+  DC.b.date = e.target.value; DC.dateAuto = false; majApercuCollection();
 }));
 $('#dcDateMAuto').addEventListener('change', e => {
-  DC.dateAuto = e.target.checked;
-  if (DC.dateAuto) majDateAuto(); else { $('#dcDateM').disabled = false; $('#dcDateM').focus(); }
-  majChampsAuto(); majApercuCollection();
+  DC.dateAuto = e.target.checked; $('#dcDateM').disabled = DC.dateAuto;
+  if (DC.dateAuto) majDateAuto(); else $('#dcDateM').focus();
+  majApercuCollection();
 });
-$('#dcNom').addEventListener('input', e => { DC.b.nom = e.target.value; majChampsAuto(); majApercuCollection(); });
-CHAMPS_AUTO.forEach(([k, sel, cas]) => {
-  $(sel).addEventListener('input', e => { ecrireChamp(k, e.target.value); majApercuCollection(); });
-  $(cas).addEventListener('change', e => {
-    DC.auto[k] = e.target.checked;
-    if (DC.auto[k]) ecrireChamp(k, '');
-    else { const inp = $(sel); ecrireChamp(k, inp.value || valeursAuto()[k]); inp.disabled = false; inp.focus(); inp.select(); }
-    majChampsAuto(); majApercuCollection();
-  });
-});
+$('#dcNom').addEventListener('input', e => { DC.b.nom = e.target.value; majApercuCollection(); });
+$('#dcSous').addEventListener('input', e => { DC.b.booster.sousTitre = e.target.value; majApercuCollection(); });
+$('#dcPrefixe').addEventListener('input', e => { DC.b.prefixe = e.target.value; majApercuCollection(); });
 $('#dcSymboles').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.sym === '__image') { $('#dcSymFichier').click(); return; }
-  DC.b.symbole = { id: b.dataset.sym }; remplirSymboles(); majCentre(); majApercuCollection();
+  DC.b.symbole = { id: b.dataset.sym }; remplirSymboles(); majApercuCollection();
   const n = $(`#dcSymboles [data-sym="${b.dataset.sym}"]`); if (n) n.focus();
 });
+// Le logo importé : assez grand pour le centre du booster imprimé ; en PNG s'il peut avoir de la transparence.
 $('#dcSymFichier').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  const d = await lireFichierImage(f), r = d && await reduire(d, 192, 'image/png');
+  const png = /png|gif|webp/.test(f.type);
+  const d = await lireFichierImage(f), r = d && await reduire(d, png ? 400 : 512, png ? 'image/png' : 'image/jpeg');
   if (!r) { alert('Cette image n’a pas pu être lue. Essaie un PNG ou un JPEG.'); return; }
-  DC.b.symbole = { image: r }; remplirSymboles(); majCentre(); majApercuCollection();
-});
-$('#dcCentre').addEventListener('click', e => {
-  const b = e.target.closest('.dc-centre'); if (!b) return;
-  if (b.dataset.centre === 'symbole') { DC.b.booster.image = null; majCentre(); majApercuCollection(); return; }
-  if (DC.imgGardee) { DC.b.booster.image = DC.imgGardee; majCentre(); majApercuCollection(); return; }
-  $('#dcImgFichier').click();
-});
-$('#dcImgBtn').addEventListener('click', () => $('#dcImgFichier').click());
-$('#dcImgFichier').addEventListener('change', async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  const d = await lireFichierImage(f), r = d && await reduire(d, 640);
-  if (!r) { alert('Cette image n’a pas pu être lue. Essaie un PNG ou un JPEG.'); return; }
-  DC.b.booster.image = DC.imgGardee = r; majCentre(); majApercuCollection();
+  DC.b.symbole = { image: r }; remplirSymboles(); majApercuCollection();
 });
 $('#dcAnnuler').addEventListener('click', () => $('#dlgCollection').close());
 $('#dcSupprimer').addEventListener('click', () => { const k = DC.k; $('#dlgCollection').close(); supprimerCollection(k); });
@@ -1063,8 +1033,10 @@ $('#dcValider').addEventListener('click', () => {
   const b = DC.b;
   b.nom = (b.nom || '').trim();
   if (b.type === 'perso') {
-    if (!b.nom) { $('#dcErreur').textContent = 'Donne un nom à la collection.'; $('#dcNom').focus(); return; }
-    CHAMPS_AUTO.forEach(([k]) => ecrireChamp(k, DC.auto[k] ? '' : lireChamp(k).trim()));
+    b.prefixe = (b.prefixe || '').trim(); b.booster.sousTitre = (b.booster.sousTitre || '').trim();
+    b.booster.titre = ''; b.booster.image = null;
+    if (!b.nom) { $('#dcErreur').textContent = 'Donne un nom au booster.'; $('#dcNom').focus(); return; }
+    if (!b.prefixe) { $('#dcErreur').textContent = 'Indique le nom sur les cartes, devant les numéros (par exemple ROME).'; $('#dcPrefixe').focus(); return; }
   } else {
     b.annee = +b.annee; b.mois = +b.mois;
     const autre = collectionDuMois(b.annee, b.mois, DC.k);
@@ -1183,8 +1155,8 @@ function rendreEtagere() {
     const cases = keys.map(k => {
       const s = S.series[k], c = s.cartes.length, nom = esc(nomDe(s)), ek = esc(k);
       if (!estVisible(s)) {
-        const qui = esc((s.auteur && s.auteur.nom) || 'L’autre');
-        return { html: `<div class="emplacement"><button type="button" class="etagere-booster mystere" data-k="${ek}" data-act="mystere" aria-label="Booster en préparation" title="${qui} prépare ce booster">${svgMystere()}</button></div>`, plaque: '<div class="plaque prepa">En préparation</div>' };
+        const qui = s.auteur && s.auteur.nom;
+        return { html: `<div class="emplacement"><button type="button" class="etagere-booster mystere" data-k="${ek}" data-act="mystere" aria-label="Booster en préparation" title="${qui ? esc(qui) + ' prépare ce booster' : 'Booster en préparation'}">${svgMystere()}</button></div>`, plaque: '<div class="plaque prepa">En préparation</div>' };
       }
       const prepa = s.prepa ? `<button type="button" class="offert" data-k="${ek}" data-act="offrir" title="Tu l’as offert ? Il deviendra visible pour vous deux.">✓ Je l’ai offert</button>` : '';
       return { html: `<div class="emplacement"><button type="button" class="etagere-booster" data-k="${ek}" data-act="ouvrir" aria-label="Ouvrir le booster ${nom}" title="${nom} · ${c} carte${c > 1 ? 's' : ''}${s.prepa ? ' · en préparation' : ''}">${svgBooster(s)}${s.prepa ? '<span class="ruban-prepa">En préparation</span>' : ''}</button><button type="button" class="crayon desktop" data-k="${ek}" data-act="modifier" title="Modifier la collection" aria-label="Modifier ${nom}">✎</button>${prepa}</div>`, plaque: `<div class="plaque" title="${nom}">${nom}</div>` };
@@ -1214,7 +1186,7 @@ $('#armoire').addEventListener('click', e => {
   else if (b.dataset.act === 'modifier') location.hash = '#/atelier/' + encodeURIComponent(k);
   else if (b.dataset.act === 'nouvelle') ouvrirCollection(null);
   else if (b.dataset.act === 'offrir' && s && s.prepa && estAMoi(s)) ouvrirOffrir(k);
-  else if (b.dataset.act === 'mystere' && s) toast(`${(s.auteur && s.auteur.nom) || 'L’autre'} prépare ce booster : il apparaîtra dès qu’il aura été offert.`);
+  else if (b.dataset.act === 'mystere' && s) toast(s.auteur && s.auteur.nom ? `${s.auteur.nom} prépare ce booster : il apparaîtra dès qu’il aura été offert.` : 'Ce booster est en préparation : il apparaîtra dès qu’il aura été offert.');
 });
 // « Je l'ai offert » : sans retour possible, donc une case à cocher pour confirmer.
 let ofK = null;
@@ -1943,7 +1915,9 @@ const Partage = (function () {
   }
 
   // ---- Fusionner le fichier d'un autre appareil ----
+  const nomsVus = new Set();          // les prénoms vus dans les fichiers des autres appareils
   function fusionner(R) {
+    if (R.nom && R.nom !== 'moi') nomsVus.add(R.nom);
     let n = 0;
     const ids = new Set([...Object.keys(R.t || {}), ...Object.keys(R.del || {})]);
     for (const id of ids) {
@@ -2171,6 +2145,13 @@ const Partage = (function () {
     return id ? { id, nom: meta.nom && meta.nom !== 'moi' ? meta.nom : '' } : null;
   }
   const appareil = () => (meta ? meta.device : '');
+  // Le prénom de l'autre personne du classeur, s'il est connu.
+  function autre() {
+    const m = meta && meta.nom;
+    for (const n of nomsVus) if (n !== m) return n;
+    for (const k in S.series) { const a = S.series[k].auteur; if (a && a.nom && a.nom !== m) return a.nom; }
+    return '';
+  }
   // Une collection créée avant la première connexion appartient à cet appareil :
   // dès que la personne est connue, elle devient la sienne.
   function reclamerBrouillons() {
@@ -2185,7 +2166,7 @@ const Partage = (function () {
   const connecte = () => !!dossier && !aConnecter;
   // pour les tests automatiques : brancher un dossier simulé
   window.__memodexPartage = { brancher: async h => { dossier = h; vus = {}; imagesPresentes = null; aConnecter = false; reclamerBrouillons(); return lancer(true); }, synchro: () => lancer(false), nom: n => { meta.nom = n; } };
-  return { demarrer, apresSauvegarde, lireImage, connecte, majEtat, moi, appareil, possible };
+  return { demarrer, apresSauvegarde, lireImage, connecte, majEtat, moi, appareil, possible, autre };
 })();
 
 // ================= Démarrage =================
