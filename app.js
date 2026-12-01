@@ -192,9 +192,12 @@ function reduire(data, max, type) {
     img.src = data;
   });
 }
+// Chaque image réduite devient une adresse « blob: » très courte : les cartes affichées
+// partout la réutilisent sans recopier l'image dans chaque dessin.
+const versBlob = d => fetch(d).then(r => r.blob()).then(b => URL.createObjectURL(b)).catch(() => d);
 function mini(id) {
   if (!minis.has(id)) {
-    minis.set(id, donneesImage(id).then(d => (d ? reduire(d, 760) : null)).then(d => { if (!d) minis.delete(id); return d; }));
+    minis.set(id, donneesImage(id).then(d => (d ? reduire(d, 760) : null)).then(d => (d ? versBlob(d) : null)).then(d => { if (!d) minis.delete(id); return d; }));
   }
   return minis.get(id);
 }
@@ -258,22 +261,177 @@ function svgCarte(card, opts) {
   return { svg: body, vb, warn: r.warn, fen: r.fen };
 }
 const arrondir = (p, contenu) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 504 704"><defs><clipPath id="${p}coin"><rect width="504" height="704" rx="32"/></clipPath></defs><g clip-path="url(#${p}coin)">${contenu}</g></svg>`;
-// Une carte pour l'étagère, le classeur, les grilles : avec les images réduites.
+
+// ---- Cartes affichées (étagère, booster, classeur, grilles, loupe) ----
+// Chaque dessin est gardé en mémoire avec un préfixe d'identifiants provisoire : il est
+// réutilisé tel quel, avec un nouveau préfixe à chaque affichage (deux copies d'un même
+// dessin ne doivent jamais partager leurs identifiants).
+const JETON = 'qZ7p_';
+const cacheVig = new Map();
+const avecPrefixe = (svg, p) => svg.split(JETON).join(p);
+// Remplace le préfixe d'un dessin déjà affiché (pour le recopier ailleurs).
+const reprefixer = (html, ancien, p) => (ancien ? html.split(ancien).join(p) : html);
 async function svgVignette(card, p) {
   p = p || prefixe();
   const c = Object.assign({}, card);
-  if (card.image && card.image.id) c.image = Object.assign({}, card.image, { data: await mini(card.image.id) });
-  const ctx = ctxPour(card, p);
+  let cle = '';
+  if (card.image && card.image.id) { const u = await mini(card.image.id); c.image = Object.assign({}, card.image, { data: u }); cle += '|' + (u || '-'); }
+  const ctx = ctxPour(card, JETON);
   const vi = ctx.vignette && ctx.vignette.image;
-  if (vi && vi.id) ctx.vignette = Object.assign({}, ctx.vignette, { image: Object.assign({}, vi, { data: await mini(vi.id) }) });
-  return arrondir(p, M.renderCard(c, ctx).svg);
+  if (vi && vi.id) { const u = await mini(vi.id); ctx.vignette = Object.assign({}, ctx.vignette, { image: Object.assign({}, vi, { data: u }) }); cle += '|' + (u || '-'); }
+  cle = signature(card, ctx) + cle;
+  let s = cacheVig.get(cle);
+  if (s) { cacheVig.delete(cle); cacheVig.set(cle, s); }   // le plus récent à la fin
+  else {
+    s = arrondir(JETON, M.renderCard(c, ctx).svg);
+    cacheVig.set(cle, s);
+    if (cacheVig.size > 500) cacheVig.delete(cacheVig.keys().next().value);
+  }
+  return avecPrefixe(s, p);
 }
 const svgVerso = p => { p = p || prefixe(); return arrondir(p, M.verso(p)); };
 const svgBooster = (serie, p, vb) => M.boosterFace(boosterCfg(serie), p || prefixe(), vb);
 const svgSymbole = (sym, taille) => `<svg class="symb" viewBox="0 0 24 24" width="${taille}" height="${taille}" aria-hidden="true">${M.symbole(sym, 0, 0, 24)}</svg>`;
+// ================= Cartes vivantes =================
+// Partout (booster, classeur, toutes les cartes, loupe, atelier), une carte a du relief :
+// elle s'incline sous la souris ou le doigt, et un reflet de carton glacé suit le pointeur.
+// Seules les cartes spéciales brillent : rare (reflet de lumière), holo (arc-en-ciel nacré
+// et paillettes), full art (dorure texturée), secrète (or et étoiles qui scintillent),
+// promo (reflets pastel étoilés).
+const rareteFx = c => (!c ? '' : ['holo', 'full-art', 'secrete'].includes(c.rarete) ? c.rarete : c.promo ? 'promo' : c.rarete === 'rare' ? 'rare' : '');
+const NOMS_FX = { rare: 'Rare', holo: 'Holo', 'full-art': 'Full art', secrete: 'Carte secrète !', promo: 'Promo' };
+const ETOILES_SVG = (() => {
+  let s = '', g = 11;
+  const alea = () => { g = (g * 9301 + 49297) % 233280; return g / 233280; };
+  for (let i = 0; i < 16; i++) {
+    const x = +(6 + alea() * 88).toFixed(1), y = +(5 + alea() * 130).toFixed(1), r = +(1.4 + alea() * 2.6).toFixed(1), d = (alea() * 2.8).toFixed(2);
+    s += `<path d="M${x} ${f2(y - r)}Q${x} ${y} ${f2(x + r)} ${y}Q${x} ${y} ${x} ${f2(y + r)}Q${x} ${y} ${f2(x - r)} ${y}Q${x} ${y} ${x} ${f2(y - r)}z" style="animation-delay:-${d}s"/>`;
+  }
+  return `<svg class="c3-etoiles" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
+  function f2(n) { return Math.round(n * 10) / 10; }
+})();
+function couchesFx(r) {
+  let h = '<div class="c3-fx c3-glare"></div>';
+  if (r) h += `<div class="c3-fx c3-cadre"><div class="c3-foil"></div>${r === 'holo' || r === 'full-art' || r === 'secrete' ? '<div class="c3-pail"></div>' : ''}</div>`;
+  if (r === 'secrete' || r === 'promo') h += ETOILES_SVG;
+  return h;
+}
+// Une carte vivante. svg peut être vide : il sera mis plus tard dans .c3-svg.
+function htmlCarte(c, svg, o) {
+  o = o || {};
+  const r = o.r != null ? o.r : rareteFx(c);
+  return `<div class="c3${o.vivant ? ' vivant' : ''}${o.cls ? ' ' + o.cls : ''}" data-r="${r}"${c ? ` data-id="${esc(c.id)}"` : ''}${o.attrs || ''}><div class="c3-in"><div class="c3-svg">${svg || ''}</div>${couchesFx(r)}</div></div>`;
+}
+// Change la rareté affichée d'une carte vivante (atelier).
+function majFx(el, r) {
+  if (el.dataset.r === r) return;
+  el.dataset.r = r;
+  const inn = el.querySelector('.c3-in');
+  inn.querySelectorAll(':scope>.c3-fx,:scope>.c3-etoiles').forEach(x => x.remove());
+  inn.insertAdjacentHTML('beforeend', couchesFx(r));
+}
+const borne = v => Math.min(1, Math.max(0, v));
+function incliner(el, x, y, force) {
+  if (!el) return;
+  force = force || 12;
+  el.classList.add('actif');
+  const s = el.style;
+  s.setProperty('--rx', ((x - 0.5) * force).toFixed(2) + 'deg');
+  s.setProperty('--ry', ((0.5 - y) * force * 0.85).toFixed(2) + 'deg');
+  s.setProperty('--mx', (x * 100).toFixed(1) + '%');
+  s.setProperty('--my', (y * 100).toFixed(1) + '%');
+  s.setProperty('--o', '1');
+}
+function relacher(el) {
+  if (!el) return;
+  el.classList.remove('actif');
+  ['--rx', '--ry', '--mx', '--my', '--o'].forEach(k => el.style.removeProperty(k));
+}
+const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); if (r.width) incliner(el, borne((e.clientX - r.left) / r.width), borne((e.clientY - r.top) / r.height), force); };
+// Relief au survol de la souris, pour toutes les cartes d'une zone.
+function brancherSurvol(zone, force, sel) {
+  let cur = null;
+  zone.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const c = e.target.closest(sel || '.c3');
+    if (c !== cur) { relacher(cur); cur = c && zone.contains(c) && !c.classList.contains('sortie') ? c : null; }
+    if (cur) versPointeur(cur, e, force);
+  });
+  zone.addEventListener('pointerleave', () => { relacher(cur); cur = null; });
+}
+// Relief d'une grande carte (loupe, booster) : à la souris quand elle passe dessus,
+// au doigt quand on glisse dessus. Un simple toucher reste un clic.
+function brancherRelief(zone, trouver, force) {
+  let doigt = null;
+  const pres = (c, e) => { const r = c.getBoundingClientRect(), m = r.width * 0.18; return e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m; };
+  zone.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { doigt = trouver(); if (doigt) versPointeur(doigt, e, force); } });
+  zone.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') { if (doigt) versPointeur(doigt, e, force); return; }
+    const c = trouver(); if (!c) return;
+    if (pres(c, e)) versPointeur(c, e, force); else relacher(c);
+  });
+  const fin = e => { if (e.pointerType !== 'mouse' && doigt) { relacher(doigt); doigt = null; } };
+  zone.addEventListener('pointerup', fin); zone.addEventListener('pointercancel', fin);
+  zone.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') relacher(trouver()); });
+}
 
+// ================= Petites animations =================
+const attendre = ms => new Promise(r => setTimeout(r, ms));
+const apresRendu = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+function montrerPlein(el) { el.hidden = false; void el.offsetWidth; el.classList.add('visible'); }
+async function cacherPlein(el) { el.classList.remove('visible'); await attendre(360); if (!el.classList.contains('visible')) el.hidden = true; }
+const versRect = r => ({ left: r.left, top: r.top, width: r.width, height: r.height });
+const visibleA = r => r && r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+// Recopie le dessin d'une carte affichée, avec de nouveaux identifiants SVG.
+function copieDessin(el) {
+  const h = el ? el.innerHTML : '';
+  const m = /id="([^"]+?)coin"/.exec(h);
+  return m ? reprefixer(h, m[1], prefixe()) : h;
+}
+// Fait voler une copie de carte entre un petit rectangle (sa place) et un grand (la loupe).
+// La copie est dessinée en grand puis réduite : elle reste nette. poche : la carte sort
+// d'abord de sa pochette par le haut (aller), ou y redescend à la fin (retour).
+async function voler(html, petit, grand, retour, poche) {
+  const el = document.createElement('div');
+  el.className = 'vole'; el.innerHTML = html;
+  Object.assign(el.style, { left: grand.left + 'px', top: grand.top + 'px', width: grand.width + 'px', height: grand.height + 'px' });
+  document.body.appendChild(el);
+  const T = (r, dy) => `translate(${(r.left - grand.left).toFixed(1)}px,${(r.top + (dy || 0) - grand.top).toFixed(1)}px) scale(${(r.width / grand.width).toFixed(4)},${(r.height / grand.height).toFixed(4)})`;
+  const leve = poche ? -petit.height * 0.48 : 0;
+  let kf;
+  if (!retour) kf = poche ? [{ transform: T(petit), offset: 0, easing: 'cubic-bezier(.3,.1,.3,1)' }, { transform: T(petit, leve), offset: 0.32, easing: 'cubic-bezier(.25,.8,.25,1)' }, { transform: 'none', offset: 1 }] : [{ transform: T(petit) }, { transform: 'none' }];
+  else kf = poche ? [{ transform: 'none', offset: 0, easing: 'cubic-bezier(.45,0,.3,1)' }, { transform: T(petit, leve), offset: 0.7, easing: 'cubic-bezier(.4,0,.6,1)' }, { transform: T(petit), offset: 1 }] : [{ transform: 'none' }, { transform: T(petit) }];
+  const a = el.animate(kf, { duration: poche ? 720 : 520, easing: poche ? 'linear' : 'cubic-bezier(.2,.75,.25,1)', fill: 'forwards' });
+  try { await a.finished; } catch (e) { /* animation annulée */ }
+  return el;
+}
+// Une gerbe d'éclats (et d'étoiles) autour d'un point de l'écran.
+function eclats(x, y, o) {
+  o = o || {};
+  const n = o.n || 24, couleurs = o.couleurs || ['#FFE7A8', '#FFFFFF', '#E8C46A'];
+  for (let i = 0; i < n; i++) {
+    const e = document.createElement('i');
+    const etoile = o.etoiles && i % 3 === 0;
+    e.className = 'eclat' + (etoile ? ' etoile' : '');
+    const t = (o.taille || 6) * (etoile ? 2.2 : 1) * (0.5 + Math.random());
+    e.style.cssText = `left:${(x - t / 2).toFixed(1)}px;top:${(y - t / 2).toFixed(1)}px;width:${t.toFixed(1)}px;height:${t.toFixed(1)}px;background:${couleurs[i % couleurs.length]}`;
+    document.body.appendChild(e);
+    const ang = Math.random() * Math.PI * 2, d = (o.portee || 170) * (0.3 + Math.random() * 0.7);
+    const dx = Math.cos(ang) * d, dy = Math.sin(ang) * d * (o.plat ? 0.35 : 1);
+    e.animate([
+      { transform: 'translate(0,0) scale(.4) rotate(0deg)', opacity: 1 },
+      { transform: `translate(${(dx * 0.75).toFixed(1)}px,${(dy * 0.75).toFixed(1)}px) scale(1) rotate(90deg)`, opacity: 1, offset: 0.55 },
+      { transform: `translate(${dx.toFixed(1)}px,${(dy + (o.chute || 50)).toFixed(1)}px) scale(.2) rotate(180deg)`, opacity: 0 }
+    ], { duration: (o.duree || 1000) * (0.65 + Math.random() * 0.7), delay: Math.random() * (o.etale || 90), easing: 'cubic-bezier(.12,.7,.3,1)', fill: 'both' }).finished.then(() => e.remove(), () => e.remove());
+  }
+}
+// Entrée, espace : les cartes et boutons faits de <div role="button"> se comportent comme des boutons.
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if ((e.key === 'Enter' || e.key === ' ') && t && t.getAttribute && t.getAttribute('role') === 'button' && t.tagName !== 'BUTTON') { e.preventDefault(); t.click(); }
+});
 // ================= Atelier : aperçu =================
-let vue = 'recto', fenCourante = null, mode = 'une';
+let vue = 'recto', fenCourante = null, mode = 'une', glisseImage = false;
 const fenetreImage = () => (vue === 'recto' && mode === 'une' ? fenCourante : null);
 const LIBELLES = { nom: 'Nom', infos: 'Bandeau d’infos', capacites: 'Talent et capacités', petitePhrase: 'Petite phrase', evolueDe: 'Nom de la carte précédente', effet: 'Effet', contexte: 'Contexte', phrase: 'Phrase', regle: 'Règle', devise: 'Devise' };
 const atelierVisible = () => document.body.dataset.vue === 'atelier';
@@ -282,12 +440,13 @@ function rendreApercu() {
   const zone = $('#zoneSvg');
   const fp = $('#chkFondPerdu').checked;
   $('#apercu').classList.toggle('fondperdu', fp);
-  if (!card && vue === 'recto') { fenCourante = null; zone.innerHTML = '<div class="vide" style="padding:40px;text-align:center">Ajoute une carte avec le bouton « Ajouter » à gauche.</div>'; $('#avert').textContent = ''; $('#holo').classList.remove('on'); return; }
+  const ap = $('#apercu');
+  ap.classList.toggle('sans-fx', !$('#chkBrillance').checked);
+  if (!card && vue === 'recto') { fenCourante = null; zone.innerHTML = '<div class="vide" style="padding:40px;text-align:center">Ajoute une carte avec le bouton « Ajouter » à gauche.</div>'; $('#avert').textContent = ''; majFx(ap, ''); return; }
   const r = svgCarte(card || {}, { bleed: fp ? 24 : 0, arrondi: !fp, verso: vue === 'verso', p: 'ap' });
   fenCourante = r.fen;
   zone.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.vb}">${r.svg}${fp ? '<rect x="0" y="0" width="504" height="704" rx="32" fill="none" stroke="#C0392B" stroke-width="1.5" stroke-dasharray="6 5"/>' : ''}</svg>`;
-  const holo = card && estRare(card) && vue === 'recto' && $('#chkHolo').checked;
-  $('#holo').classList.toggle('on', !!holo);
+  majFx(ap, vue === 'recto' ? rareteFx(card) : '');
   const w = vue === 'recto' ? r.warn : [];
   $('#avert').textContent = w.length ? 'Texte trop long : ' + [...new Set(w)].map(k => LIBELLES[k] || k).join(', ') + '. Raccourcis-le, il est déjà à la taille minimale.' : '';
   $$('#form .champ').forEach(el => el.classList.toggle('trop', w.includes(el.dataset.warn)));
@@ -309,7 +468,7 @@ function rendreGrille() {
   if (el.dataset.ordre !== ordre || el.dataset.serie !== S.courant.serie) {
     el.dataset.ordre = ordre; el.dataset.serie = S.courant.serie;
     for (const k in signatures) delete signatures[k];
-    el.innerHTML = cartes.length ? cartes.map(c => `<button type="button" class="vignette" data-id="${c.id}"><span class="vsvg"></span><span class="vnum"></span></button>`).join('') : '<div class="vide" style="grid-column:1/-1;text-align:center;padding:40px">Aucune carte dans cette collection. Ajoute-en une avec le bouton « Ajouter » à gauche.</div>';
+    el.innerHTML = cartes.length ? cartes.map(c => `<div class="vignette" role="button" tabindex="0" data-id="${c.id}">${htmlCarte(c, '')}<span class="vnum"></span></div>`).join('') : '<div class="vide" style="grid-column:1/-1;text-align:center;padding:40px">Aucune carte dans cette collection. Ajoute-en une avec le bouton « Ajouter » à gauche.</div>';
   }
   let warnCourant = [];
   cartes.forEach((c, i) => {
@@ -319,7 +478,9 @@ function rendreGrille() {
     if (signatures[c.id] !== sig) {
       signatures[c.id] = sig;
       const r = svgCarte(c, { bleed: 0, arrondi: true, p: 'g' + i + '_' });
-      b.querySelector('.vsvg').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.vb}">${r.svg}</svg>`;
+      const c3 = b.querySelector('.c3');
+      c3.querySelector('.c3-svg').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.vb}">${r.svg}</svg>`;
+      majFx(c3, rareteFx(c));
       b.dataset.warn = [...new Set(r.warn)].join(',');
       b.querySelector('.vnum').textContent = (num[c.id] || '') + (r.warn.length ? ' · texte trop long' : '');
       b.classList.toggle('alerte', r.warn.length > 0);
@@ -349,7 +510,7 @@ $('#grille').addEventListener('dblclick', e => { const b = e.target.closest('.vi
     const card = active(); if (!card) return;
     const f = fenetreImage(), q = pt(e);
     if (!dans(q, f)) return;
-    drag = { q, ox: card.image.ox || 0, oy: card.image.oy || 0, f };
+    drag = { q, ox: card.image.ox || 0, oy: card.image.oy || 0, f }; glisseImage = true; relacher(ap);
     ap.setPointerCapture(e.pointerId); ap.style.cursor = 'grabbing'; e.preventDefault();
   });
   ap.addEventListener('pointermove', e => {
@@ -361,7 +522,7 @@ $('#grille').addEventListener('dblclick', e => { const b = e.target.closest('.vi
     card.image.oy = drag.oy + (q.y - drag.q.y) / drag.f.h;
     majApercu();
   });
-  const fin = () => { if (drag) { drag = null; ap.style.cursor = ''; sauver(); } };
+  const fin = () => { if (drag) { drag = null; glisseImage = false; ap.style.cursor = ''; sauver(); } };
   ap.addEventListener('pointerup', fin); ap.addEventListener('pointercancel', fin);
   ap.addEventListener('wheel', e => {
     const card = active(); if (!card || !dans(pt(e), fenetreImage())) return;
@@ -608,8 +769,12 @@ function majVue() { $('#vRecto').classList.toggle('on', vue === 'recto'); $('#vV
 $('#vRecto').addEventListener('click', () => { vue = 'recto'; majVue(); majApercu(); });
 $('#vVerso').addEventListener('click', () => { vue = 'verso'; majVue(); majApercu(); });
 $('#chkFondPerdu').addEventListener('change', majApercu);
-$('#chkHolo').addEventListener('change', majApercu);
-$('#apercu').addEventListener('mousemove', e => { const r = e.currentTarget.getBoundingClientRect(); $('#holo').style.backgroundPosition = `${(e.clientX - r.left) / r.width * 100}% ${(e.clientY - r.top) / r.height * 100}%`; });
+$('#chkBrillance').addEventListener('change', majApercu);
+// L'aperçu a le même relief et les mêmes brillances que partout ailleurs (sauf pendant
+// qu'on déplace l'image, pour que la carte reste immobile).
+$('#apercu').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; if (glisseImage) { relacher($('#apercu')); return; } versPointeur($('#apercu'), e, 7); });
+$('#apercu').addEventListener('pointerleave', () => relacher($('#apercu')));
+brancherSurvol($('#grille'), 9);
 function rendreAtelier() { if (!serieCourante()) return; majSousBarre(); rendreForm(); majVue(); majMode(); majApercu(); }
 
 // ================= Impression =================
@@ -662,114 +827,99 @@ function pagesTest(dec) {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm">${tete('Test d’alignement · verso : les cercles bleus doivent tomber sur les croix rouges')}${v}</svg>`
   ];
 }
-// Un seul bouton : les cartes (rectos puis versos) et le booster de la collection.
+// Envoie des pages à l'imprimante, une fois toutes les images prêtes.
+function lancerImpression(pages) {
+  $('#print-root').innerHTML = pages.map(p => `<div class="page">${p}</div>`).join('');
+  const imgs = [...$('#print-root').querySelectorAll('image')];
+  return Promise.all(imgs.map(im => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = im.getAttribute('href'); })))
+    .then(() => attendre(250)).then(() => window.print());
+}
+window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
+const CONSEIL_IMPRESSION = 'Impression : échelle 100 %, marges « Aucune », recto verso sur le bord long.';
+// Un seul bouton : toute la collection, rectos puis versos (9 cartes par page), puis son booster.
 async function imprimer() {
   const serie = serieCourante(); if (!serie) return;
-  const tout = $('input[name=quoi]:checked').value === 'serie';
-  const cards = tout ? cartesDe(serie) : [carteCourante()].filter(Boolean);
-  await chargerImages(tout ? cartesUtiles(serie) : cards.concat(cards.map(c => S.cartes[c.evolueDe]).filter(Boolean)));
-  const dec = { x: +S.reglages.decX || 0, y: +S.reglages.decY || 0 };
-  const pages = [];
-  if ($('#pCartes').checked && cards.length) {
+  const cards = cartesDe(serie);
+  if (!cards.length) { toast('Ajoute des cartes à la collection avant de l’imprimer.'); return; }
+  const btn = $('#btnImprimer'); btn.disabled = true;
+  try {
+    await chargerImages(cartesUtiles(serie));
+    const dec = { x: +S.reglages.decX || 0, y: +S.reglages.decY || 0 };
+    const pages = [];
     for (let i = 0; i < cards.length; i += 9) {
       const lot = cards.slice(i, i + 9);
       pages.push(pageCartes(lot, false, dec, 'r' + i + '_'));
       pages.push(pageCartes(lot, true, dec, 'v' + i + '_'));
     }
-  }
-  const nb = +$('#pBooster').value;
-  if (nb) { const cfg = boosterCfg(serie); pages.push(M.boosterPage(nb === 2 ? [cfg, cfg] : [cfg, null], 'pb')); }
-  if ($('#pTest').checked) pages.push(...pagesTest(dec));
-  if (!pages.length) { alert('Rien à imprimer : coche au moins une option, et vérifie que la collection contient des cartes.'); return; }
-  $('#print-root').innerHTML = pages.map(p => `<div class="page">${p}</div>`).join('');
-  $('#dlgImprimer').close();
-  const imgs = [...$('#print-root').querySelectorAll('image')];
-  Promise.all(imgs.map(im => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = im.getAttribute('href'); }))).then(() => setTimeout(() => window.print(), 300));
+    pages.push(M.boosterPage([boosterCfg(serie), null], 'pb'));
+    toast(CONSEIL_IMPRESSION, null, null, 15000);
+    await lancerImpression(pages);
+  } finally { btn.disabled = false; }
 }
-window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
-$('#btnImprimer').addEventListener('click', () => $('#dlgImprimer').showModal());
-$('#pAnnuler').addEventListener('click', () => $('#dlgImprimer').close());
-$('#pGo').addEventListener('click', imprimer);
+$('#btnImprimer').addEventListener('click', imprimer);
+// La page de test d'alignement (dans les réglages).
+function imprimerTest() {
+  const dec = { x: +S.reglages.decX || 0, y: +S.reglages.decY || 0 };
+  toast(CONSEIL_IMPRESSION, null, null, 15000);
+  lancerImpression(pagesTest(dec));
+}
 
-// ================= PNG 300 dpi =================
+// ================= Fichiers =================
 function telecharger(blob, nom) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nom; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
-const nomFichier = s => (s || 'carte').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
-function pngBlob(card, verso, p) {
-  return new Promise((res, rej) => {
-    const r = svgCarte(card || {}, { bleed: 24, verso, p: p || 'png' });
-    const W = 815, H = 1110;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.vb}" width="${W}" height="${H}"><defs><style>${FONT_CSS}</style></defs>${r.svg}</svg>`;
-    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
-    const img = new Image();
-    img.onload = () => setTimeout(() => {
-      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-      cv.getContext('2d').drawImage(img, 0, 0, W, H);
-      URL.revokeObjectURL(url);
-      cv.toBlob(b => (b ? res(b) : rej(new Error('png'))), 'image/png');
-    }, 350);
-    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('svg')); };
-    img.src = url;
-  });
-}
-const echecPng = () => alert('L’export PNG a échoué dans ce navigateur. Utilise plutôt « Imprimer la collection » puis « Enregistrer au format PDF ».');
-$('#btnPng').addEventListener('click', () => {
-  const card = carteCourante(); if (!card) return;
-  const verso = vue === 'verso';
-  pngBlob(card, verso).then(b => telecharger(b, `memodex-${verso ? 'verso' : nomFichier(card.nom || card.categorie)}-300dpi.png`), echecPng);
-});
-// --- Archive .zip (sans compression) ---
-const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-function zip(fichiers) {
-  const enc = new TextEncoder(), parts = [], central = []; let off = 0;
-  const d = new Date(), time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
-  fichiers.forEach(f => {
-    const nom = enc.encode(f.nom), crc = crc32(f.data), n = f.data.length;
-    const lh = new DataView(new ArrayBuffer(30));
-    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true); lh.setUint16(10, time, true); lh.setUint16(12, date, true);
-    lh.setUint32(14, crc, true); lh.setUint32(18, n, true); lh.setUint32(22, n, true); lh.setUint16(26, nom.length, true); lh.setUint16(28, 0, true);
-    parts.push(lh.buffer, nom, f.data);
-    const ch = new DataView(new ArrayBuffer(46));
-    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true); ch.setUint16(12, time, true); ch.setUint16(14, date, true);
-    ch.setUint32(16, crc, true); ch.setUint32(20, n, true); ch.setUint32(24, n, true); ch.setUint16(28, nom.length, true); ch.setUint32(42, off, true);
-    central.push(ch.buffer, nom);
-    off += 30 + nom.length + n;
-  });
-  const taille = central.reduce((a, b) => a + (b.byteLength || b.length), 0);
-  const fin = new DataView(new ArrayBuffer(22));
-  fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, fichiers.length, true); fin.setUint16(10, fichiers.length, true); fin.setUint32(12, taille, true); fin.setUint32(16, off, true);
-  return new Blob([...parts, ...central, fin.buffer], { type: 'application/zip' });
-}
-$('#btnPngSerie').addEventListener('click', async () => {
-  const serie = serieCourante(), cartes = cartesDe(serie);
-  if (!cartes.length) { alert('Cette collection ne contient aucune carte.'); return; }
-  const btn = $('#btnPngSerie'), texte = btn.textContent; btn.disabled = true;
-  try {
-    await chargerImages(cartesUtiles(serie));
-    const num = numerosDe(serie), fichiers = [];
-    for (let i = 0; i < cartes.length; i++) {
-      btn.textContent = `Export ${i + 1}/${cartes.length}…`;
-      const c = cartes[i], b = await pngBlob(c, false, 'z' + i);
-      fichiers.push({ nom: `${String(i + 1).padStart(2, '0')}-${nomFichier(num[c.id])}-${nomFichier(c.categorie === 'theme' ? 'theme-' + c.theme : c.nom)}.png`, data: new Uint8Array(await b.arrayBuffer()) });
-    }
-    fichiers.push({ nom: 'verso.png', data: new Uint8Array(await (await pngBlob(null, true, 'zv')).arrayBuffer()) });
-    telecharger(zip(fichiers), `memodex-${nomFichier(nomDe(serie))}-png.zip`);
-  } catch (e) { echecPng(); }
-  btn.disabled = false; btn.textContent = texte;
-});
-
 // ================= Nouvelle collection / réglages de la collection =================
-// Un brouillon est modifié pendant qu'on remplit le formulaire ; l'aperçu (booster + bas de carte)
-// suit en direct. Rien n'est enregistré avant « Créer » ou « Enregistrer ».
-const DC = { k: null, b: null, dateAuto: false };
+// Mensuelle : le mois, l'année et la date de création ; tout le reste se fait seul.
+// Personnalisée, dans l'ordre : 1. nom et date · 2. sur les cartes (symbole, mot devant les
+// numéros) · 3. sur le booster (image du centre, titre, sous-titre).
+// Les champs « automatiques » suivent le nom (ou la date) tant qu'on ne les a pas changés.
+// Un brouillon est modifié pendant qu'on remplit le formulaire ; l'aperçu (le booster et une
+// vraie carte, avec une loupe sur son pied) suit en direct. Rien n'est enregistré avant
+// « Créer » ou « Enregistrer ».
+const DC = { k: null, b: null, dateAuto: false, auto: { prefixe: true, titre: true, sous: true }, imgGardee: null, imgEx: null };
+const CHAMPS_AUTO = [['prefixe', '#dcPrefixe', '#dcPrefixeAuto'], ['titre', '#dcTitreB', '#dcTitreAuto'], ['sous', '#dcSous', '#dcSousAuto']];
+function valeursAuto() {
+  const b = DC.b, [a, m] = String(b.date || aujourdhui()).split('-').map(Number);
+  return { prefixe: (b.nom || '').toUpperCase().slice(0, 16), titre: b.nom || '', sous: m ? `${NOMS_MOIS[m - 1]} ${a}` : '' };
+}
+const lireChamp = k => (k === 'prefixe' ? DC.b.prefixe : k === 'titre' ? DC.b.booster.titre : DC.b.booster.sousTitre) || '';
+function ecrireChamp(k, v) { if (k === 'prefixe') DC.b.prefixe = v; else if (k === 'titre') DC.b.booster.titre = v; else DC.b.booster.sousTitre = v; }
+function majChampsAuto() {
+  const v = valeursAuto();
+  CHAMPS_AUTO.forEach(([k, sel, tag]) => {
+    const inp = $(sel);
+    inp.placeholder = v[k];
+    if (DC.auto[k] && inp !== document.activeElement) inp.value = v[k];
+    $(tag).hidden = !DC.auto[k];
+  });
+  $('#dcDateMAuto').hidden = !DC.dateAuto;
+}
 function remplirSymboles() {
   const y = DC.b.symbole || {};
   const groupes = [['dessins', 'Dessins'], ['mois', 'Mois'], ['themes', 'Thèmes']];
   $('#dcSymboles').innerHTML = groupes.map(([g, nom]) => `<div class="groupe">${nom}</div>` + M.SYMBOLES.filter(s => s.groupe === g).map(s => `<button type="button" data-sym="${s.id}" class="${!y.image && y.id === s.id ? 'on' : ''}" title="${esc(s.nom)}" aria-label="${esc(s.nom)}">${svgSymbole(s, 28)}</button>`).join('')).join('') +
     `<div class="groupe">Ton image</div><button type="button" data-sym="__image" class="importer${y.image ? ' on' : ''}" title="Importer ta propre image" aria-label="Importer ta propre image">${y.image ? svgSymbole({ image: y.image }, 28) : '+'}</button>`;
 }
+function majCentre() {
+  const img = DC.b.booster.image;
+  $$('#dcCentre button').forEach(x => x.classList.toggle('on', (x.dataset.centre === 'image') === !!img));
+  const bi = $('#dcCentre [data-centre=image]');
+  bi.innerHTML = img ? `<img class="dc-vignette" src="${esc(img)}" alt="">Une image` : 'Une image';
+  $('#dcImgBtn').hidden = !img;
+}
+// La carte montrée dans l'aperçu : une vraie carte de la collection, sinon un exemple.
+function carteExemple(s) {
+  const toutes = cartesDe(s);
+  const c = toutes.find(x => x.categorie !== 'theme' && !x.promo && !['full-art', 'secrete'].includes(x.rarete) && (x.categorie !== 'moment' || x.stade === 'base'));
+  const pref = prefixeDe(s);
+  if (c) {
+    const carte = Object.assign({}, c, { image: c.image ? Object.assign({}, c.image, { data: DC.imgEx }) : null });
+    return { carte, num: M.numeros(toutes, pref, promos())[c.id] || `${pref} · 001/001` };
+  }
+  const carte = nouvelleCarte('moment');
+  Object.assign(carte, { nom: 'Un beau moment', theme: 'grand-moment', petitePhrase: '', infos: '' });
+  return { carte, num: `${pref} · 001/001` };
+}
 function ouvrirCollection(k) {
-  DC.k = k && S.series[k] ? k : null;
+  DC.k = k && S.series[k] ? k : null; DC.imgEx = null;
   if (DC.k) { DC.b = clone(S.series[DC.k]); normaliserCollection(DC.b); DC.dateAuto = false; }
   else {
     const d = new Date();
@@ -778,13 +928,20 @@ function ouvrirCollection(k) {
     DC.b = { type: 'mensuelle', annee: a, mois: m, nom: '', symbole: { id: 'coeur' }, prefixe: '', date: `${a}-${pad2(m)}-01`, booster: { titre: '', sousTitre: '', image: null }, cartes: [] };
     DC.dateAuto = true;
   }
+  CHAMPS_AUTO.forEach(([c]) => { DC.auto[c] = !lireChamp(c).trim(); });
+  DC.imgGardee = DC.b.booster.image || null;
   $('#dcTitre').textContent = DC.k ? `Réglages de « ${nomDe(DC.b)} »` : 'Nouvelle collection';
   $('#dcValider').textContent = DC.k ? 'Enregistrer' : 'Créer la collection';
   $('#dcSupprimer').hidden = !DC.k;
   $('#dcType').hidden = !!DC.k;
   $('#dcMois').innerHTML = NOMS_MOIS.map((n, i) => `<option value="${i + 1}">${n}</option>`).join('');
+  // L'image de la carte d'exemple, en petit.
+  const ex = DC.k && carteExemple(S.series[DC.k]).carte;
+  if (ex && ex.image && ex.image.id) mini(ex.image.id).then(u => { DC.imgEx = u; majApercuCollection(); });
   remplirFormCollection();
   $('#dlgCollection').showModal();
+  $('.dc-form').scrollTop = 0;
+  $('#dcErreur').textContent = '';
 }
 function remplirFormCollection() {
   const b = DC.b;
@@ -792,18 +949,9 @@ function remplirFormCollection() {
   $('#dcMensuelle').hidden = b.type !== 'mensuelle'; $('#dcPerso').hidden = b.type === 'mensuelle';
   $('#dcMois').value = b.mois || 1; $('#dcAnnee').value = b.annee || new Date().getFullYear();
   $('#dcNom').value = b.nom || '';
-  $('#dcPrefixe').value = b.prefixe || '';
-  $('#dcDate').value = b.date || aujourdhui();
-  $('#dcTitreB').value = b.booster.titre || ''; $('#dcSous').value = b.booster.sousTitre || '';
-  remplirSymboles(); majAideCollection(); majApercuCollection();
-}
-function majAideCollection() {
-  const b = DC.b, cfg = boosterCfg(Object.assign({}, b, { cartes: [], booster: { titre: '', sousTitre: '', image: null } }));
-  $('#dcPrefixe').placeholder = (b.nom || 'Nom de la collection').toUpperCase().slice(0, 16);
-  $('#dcTitreB').placeholder = cfg.grand; $('#dcSous').placeholder = cfg.petit;
-  $('#dcImgRetirer').hidden = !b.booster.image;
-  $('#dcImgBtn').textContent = b.booster.image ? 'Changer l’image…' : 'Choisir une image…';
-  $('#dcErreur').textContent = '';
+  $('#dcDate').value = $('#dcDateM').value = b.date || aujourdhui();
+  CHAMPS_AUTO.forEach(([k, sel]) => { $(sel).value = DC.auto[k] ? '' : lireChamp(k); });
+  remplirSymboles(); majCentre(); majChampsAuto(); majApercuCollection();
 }
 let rafDC = false;
 function majApercuCollection() {
@@ -812,38 +960,62 @@ function majApercuCollection() {
     rafDC = false;
     const s = Object.assign({}, DC.b, { cartes: DC.k && S.series[DC.k] ? S.series[DC.k].cartes : [] });
     $('#dcBooster').innerHTML = M.boosterFace(boosterCfg(s), 'dcb');
-    // Le bas d'une carte, en grand : le symbole et le mot devant les numéros.
-    const normales = cartesDe(s).filter(c => c.categorie !== 'theme' && !c.promo && c.rarete !== 'secrete').length;
-    const num = `${prefixeDe(s)} · 001/${String(Math.max(1, normales)).padStart(3, '0')}`;
-    const carte = nouvelleCarte('moment'); carte.theme = 'quotidien'; carte.petitePhrase = '';
-    const r = M.renderCard(carte, { p: 'dcp', numero: num, symbole: symboleDe(s) });
-    const tw = M.width(num, M.fnt('N', 800, 12)), droite = 449, sx = droite - tw - 20;
-    const cadres = `<rect x="${sx - 2.5}" y="657" width="20" height="20" rx="4" fill="none" stroke="#C0392B" stroke-width="1.6" stroke-dasharray="3 2"/><rect x="${droite - tw - 3}" y="657" width="${tw + 6}" height="20" rx="4" fill="none" stroke="#2F6699" stroke-width="1.6" stroke-dasharray="3 2"/>`;
-    const x0 = Math.min(330, sx - 12);
-    $('#dcPied').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} 652 ${470 - x0} 28">${r.svg}${cadres}</svg>`;
+    const { carte, num } = carteExemple(s), sym = symboleDe(s);
+    const ctx = p => ({ p, numero: num, symbole: sym, mois: s.mois, vignette: carte.categorie === 'moment' && carte.stade !== 'base' ? { image: null, nom: '' } : undefined });
+    $('#dcCarte').innerHTML = arrondir('dcc', M.renderCard(carte, ctx('dcc')).svg);
+    // La loupe, posée sur le pied de la carte : le symbole et le mot devant les numéros.
+    const tw = M.width(num, M.fnt('N', 800, 12)), droite = 449;
+    const x0 = droite - tw - 24, x1 = droite + 4, cx = (x0 + x1) / 2, cy = 666, R = Math.max(44, (x1 - x0) / 2 + 9);
+    $('#dcVerre').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${(cx - R).toFixed(1)} ${(cy - R).toFixed(1)} ${(2 * R).toFixed(1)} ${(2 * R).toFixed(1)}"><rect x="-100" y="-100" width="704" height="904" fill="#24315C"/><defs><clipPath id="dcvcoin"><rect width="504" height="704" rx="32"/></clipPath></defs><g clip-path="url(#dcvcoin)">${M.renderCard(carte, ctx('dcv')).svg}</g></svg>`;
+    const zone = $('.dc-carte-zone'), sc = (zone.clientWidth || 160) / 504, lo = $('.dc-loupe'), d = lo.offsetWidth || 132;
+    lo.style.left = (cx * sc - d / 2).toFixed(1) + 'px'; lo.style.top = (cy * sc - d / 2).toFixed(1) + 'px';
+    lo.style.right = lo.style.bottom = 'auto';
   });
 }
+// La partie de l'aperçu qui correspond au champ survolé ou en cours de saisie est mise en avant.
+let zoneSurvol = null, zoneFocus = null;
+function majCible() {
+  const z = zoneSurvol || zoneFocus, ap = $('#dcApercu');
+  ap.classList.toggle('cible-cartes', z === 'cartes'); ap.classList.toggle('cible-booster', z === 'booster');
+  $('#dcLegende').textContent = z === 'cartes' ? 'En bas de chaque carte (à la loupe)' : z === 'booster' ? 'L’avant du booster' : 'Aperçu en direct';
+}
+$$('#dlgCollection [data-zone]').forEach(el => {
+  el.addEventListener('pointerenter', () => { zoneSurvol = el.dataset.zone; majCible(); });
+  el.addEventListener('pointerleave', () => { zoneSurvol = null; majCible(); });
+  el.addEventListener('focusin', () => { zoneFocus = el.dataset.zone; majCible(); });
+  el.addEventListener('focusout', () => { zoneFocus = null; majCible(); });
+});
 function majDateAuto() {
   if (!DC.dateAuto) return;
   DC.b.date = DC.b.type === 'mensuelle' ? `${DC.b.annee}-${pad2(DC.b.mois)}-01` : aujourdhui();
-  $('#dcDate').value = DC.b.date;
+  $('#dcDate').value = $('#dcDateM').value = DC.b.date;
 }
 $('#dcType').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || DC.k) return;
-  DC.b.type = b.dataset.type; DC.b.prefixe = ''; majDateAuto(); remplirFormCollection();
+  DC.b.type = b.dataset.type; majDateAuto(); remplirFormCollection();
   if (DC.b.type === 'perso') $('#dcNom').focus();
 });
-$('#dcMois').addEventListener('change', e => { DC.b.mois = +e.target.value; majDateAuto(); majAideCollection(); majApercuCollection(); });
-$('#dcAnnee').addEventListener('input', e => { if (+e.target.value > 1999) { DC.b.annee = +e.target.value; majDateAuto(); majAideCollection(); majApercuCollection(); } });
-$('#dcNom').addEventListener('input', e => { DC.b.nom = e.target.value; majAideCollection(); majApercuCollection(); });
-$('#dcPrefixe').addEventListener('input', e => { DC.b.prefixe = e.target.value; majApercuCollection(); });
-$('#dcDate').addEventListener('input', e => { DC.b.date = e.target.value; DC.dateAuto = false; majAideCollection(); majApercuCollection(); });
-$('#dcTitreB').addEventListener('input', e => { DC.b.booster.titre = e.target.value; majApercuCollection(); });
-$('#dcSous').addEventListener('input', e => { DC.b.booster.sousTitre = e.target.value; majApercuCollection(); });
+$('#dcMois').addEventListener('change', e => { DC.b.mois = +e.target.value; majDateAuto(); majChampsAuto(); majApercuCollection(); });
+$('#dcAnnee').addEventListener('input', e => { if (+e.target.value > 1999) { DC.b.annee = +e.target.value; majDateAuto(); majChampsAuto(); majApercuCollection(); } });
+['#dcDate', '#dcDateM'].forEach(sel => $(sel).addEventListener('input', e => {
+  DC.b.date = e.target.value; DC.dateAuto = !e.target.value;
+  if (DC.dateAuto) majDateAuto();
+  majChampsAuto(); majApercuCollection();
+}));
+$('#dcNom').addEventListener('input', e => { DC.b.nom = e.target.value; majChampsAuto(); majApercuCollection(); });
+CHAMPS_AUTO.forEach(([k, sel]) => {
+  $(sel).addEventListener('input', e => {
+    const v = e.target.value;
+    DC.auto[k] = !v.trim(); ecrireChamp(k, DC.auto[k] ? '' : v);
+    majChampsAuto(); majApercuCollection();
+  });
+  $(sel).addEventListener('blur', majChampsAuto);
+});
 $('#dcSymboles').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.sym === '__image') { $('#dcSymFichier').click(); return; }
   DC.b.symbole = { id: b.dataset.sym }; remplirSymboles(); majApercuCollection();
+  const n = $(`#dcSymboles [data-sym="${b.dataset.sym}"]`); if (n) n.focus();
 });
 $('#dcSymFichier').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -851,22 +1023,28 @@ $('#dcSymFichier').addEventListener('change', async e => {
   if (!r) { alert('Cette image n’a pas pu être lue. Essaie un PNG ou un JPEG.'); return; }
   DC.b.symbole = { image: r }; remplirSymboles(); majApercuCollection();
 });
+$('#dcCentre').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.centre === 'symbole') { DC.b.booster.image = null; majCentre(); majApercuCollection(); return; }
+  if (DC.imgGardee) { DC.b.booster.image = DC.imgGardee; majCentre(); majApercuCollection(); return; }
+  $('#dcImgFichier').click();
+});
 $('#dcImgBtn').addEventListener('click', () => $('#dcImgFichier').click());
 $('#dcImgFichier').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const d = await lireFichierImage(f), r = d && await reduire(d, 640);
   if (!r) { alert('Cette image n’a pas pu être lue. Essaie un PNG ou un JPEG.'); return; }
-  DC.b.booster.image = r; majAideCollection(); majApercuCollection();
+  DC.b.booster.image = DC.imgGardee = r; majCentre(); majApercuCollection();
 });
-$('#dcImgRetirer').addEventListener('click', () => { DC.b.booster.image = null; majAideCollection(); majApercuCollection(); });
 $('#dcAnnuler').addEventListener('click', () => $('#dlgCollection').close());
 $('#dcSupprimer').addEventListener('click', () => { const k = DC.k; $('#dlgCollection').close(); supprimerCollection(k); });
 $('#dcValider').addEventListener('click', () => {
   const b = DC.b;
-  b.nom = (b.nom || '').trim(); b.prefixe = (b.prefixe || '').trim();
-  b.booster.titre = (b.booster.titre || '').trim(); b.booster.sousTitre = (b.booster.sousTitre || '').trim();
-  if (b.type === 'perso' && !b.nom) { $('#dcErreur').textContent = 'Donne un nom à la collection.'; $('#dcNom').focus(); return; }
-  if (b.type === 'mensuelle') {
+  b.nom = (b.nom || '').trim();
+  if (b.type === 'perso') {
+    if (!b.nom) { $('#dcErreur').textContent = 'Donne un nom à la collection.'; $('#dcNom').focus(); return; }
+    CHAMPS_AUTO.forEach(([k]) => ecrireChamp(k, DC.auto[k] ? '' : lireChamp(k).trim()));
+  } else {
     b.annee = +b.annee; b.mois = +b.mois;
     const autre = collectionDuMois(b.annee, b.mois, DC.k);
     if (autre) {
@@ -874,6 +1052,8 @@ $('#dcValider').addEventListener('click', () => {
       $('#dcOuvrirAutre').addEventListener('click', () => { $('#dlgCollection').close(); location.hash = '#/atelier/' + encodeURIComponent(autre); });
       return;
     }
+    // Une collection du mois n'a rien à régler : on repart des réglages automatiques.
+    if (!DC.k) Object.assign(b, { nom: '', prefixe: '', symbole: { id: 'coeur' }, booster: { titre: '', sousTitre: '', image: null } });
   }
   if (!b.date) b.date = b.type === 'mensuelle' ? `${b.annee}-${pad2(b.mois)}-01` : aujourdhui();
   if (DC.k && S.series[DC.k]) {
@@ -886,7 +1066,6 @@ $('#dcValider').addEventListener('click', () => {
     location.hash = '#/atelier/' + encodeURIComponent(k);
   }
 });
-$('#btnNouvelle').addEventListener('click', () => ouvrirCollection(null));
 function supprimerCollection(k) {
   const s = S.series[k]; if (!s) return;
   const n = s.cartes.length;
@@ -905,7 +1084,6 @@ function copierCarte(id, k) {
   S.cartes[c.id] = c; s.cartes.push(c.id); sauver();
   return c.id;
 }
-
 // ================= Navigation =================
 // #/ : étagère · #/booster/<collection> · #/classeur[/<collection>] · #/cartes[/copier/<collection>] · #/atelier/<collection>
 function lireRoute() {
@@ -918,17 +1096,20 @@ async function route() {
   const r = lireRoute();
   if (!['etagere', 'classeur', 'cartes', 'atelier', 'booster'].includes(r.v)) { location.hash = '#/'; return; }
   if (r.v !== 'booster') fermerOuverture(true);
-  fermerLoupe();
+  fermerLoupe(true);
   if (r.v === 'atelier') {
     if (!S.series[r.a]) { location.hash = '#/'; return; }
     if (S.courant.serie !== r.a) { S.courant.serie = r.a; S.courant.carte = S.series[r.a].cartes[0] || null; vue = 'recto'; sauver(); }
     if (!S.cartes[S.courant.carte] || !S.series[r.a].cartes.includes(S.courant.carte)) S.courant.carte = S.series[r.a].cartes[0] || null;
   }
+  const avant = document.body.dataset.vue, apres = r.v === 'booster' ? 'etagere' : r.v;
+  if (avant === 'etagere' && apres !== 'etagere') ET.scroll = $('#vEtagere').scrollTop;
   routeCourante = r;
-  document.body.dataset.vue = r.v === 'booster' ? 'etagere' : r.v;
-  $$('.onglets a').forEach(a => a.classList.toggle('on', a.dataset.vue === document.body.dataset.vue));
+  document.body.dataset.vue = apres;
+  $$('.onglets a').forEach(a => a.classList.toggle('on', a.dataset.vue === apres));
   if (r.v === 'atelier') await chargerImages(cartesUtiles(serieCourante()));
   rendreVue();
+  if (avant !== 'etagere' && apres === 'etagere' && ET.scroll != null) $('#vEtagere').scrollTop = ET.scroll;
   if (r.v === 'booster') ouvrirBooster(r.a);
 }
 function rendreVue() {
@@ -941,119 +1122,279 @@ function rendreVue() {
 function rendreTout() { majRappel(); rendreVue(); }
 window.addEventListener('hashchange', route);
 let resizeT = null;
-window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { const v = document.body.dataset.vue; if (v === 'etagere') rendreEtagere(); else if (v === 'classeur') afficherDouble(); }, 150); });
+window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (document.body.dataset.vue === 'etagere') rendreEtagere(); }, 150); });
+// Le classeur suit la place disponible (fenêtre redimensionnée, bandeau qui apparaît ou disparaît).
+let tailleCL = '', resizeCL = null;
+new ResizeObserver(() => {
+  const l = $('#clLivre'), t = l.clientWidth + 'x' + l.clientHeight;
+  if (!l.clientWidth || t === tailleCL) return;
+  tailleCL = t; clearTimeout(resizeCL);
+  resizeCL = setTimeout(() => { if (document.body.dataset.vue === 'classeur' && !CL.anim) afficherDouble(); }, 120);
+}).observe($('#clLivre'));
 
-// ================= Étagère =================
+// ================= Étagère : une armoire =================
+// Les boosters sont rangés du plus ancien au plus récent, de gauche à droite puis rayon par
+// rayon, sans séparation par mois ni par année. Un rayon plein en fait apparaître un autre.
+// À l'ouverture, on voit les plus récents (en bas). Une seule case « + Nouvelle collection »,
+// après le dernier booster.
+const ET = { sig: '', scroll: null, premier: true };
 function rendreEtagere() {
-  const keys = ordreCollections().reverse();
+  const keys = ordreCollections(), mob = estMobile();
   const nC = toutesCartes().length;
-  $('#etagereSous').textContent = keys.length ? `${keys.length} collection${keys.length > 1 ? 's' : ''} · ${nC} carte${nC > 1 ? 's' : ''}` : '';
-  const el = $('#rayons');
-  if (!keys.length) {
-    el.innerHTML = `<div class="etagere-vide"><h2>L’étagère est vide</h2><p>Crée une première collection : un mois, ou une édition spéciale.</p>${estMobile() ? '<p>La création se fait sur ordinateur.</p>' : '<button class="btn primaire" type="button" data-act="nouvelle">+ Nouvelle collection</button>'}</div>`;
-    return;
+  $('#etagereSous').textContent = keys.length ? `${keys.length} collection${keys.length > 1 ? 's' : ''} · ${nC} carte${nC > 1 ? 's' : ''}` : (mob ? 'L’étagère est vide. Les collections se créent sur ordinateur.' : 'L’étagère est vide : crée ta première collection.');
+  const zone = $('.etagere-zone'), larg = Math.min(zone.clientWidth || 900, 1360) - (mob ? 16 : 36);
+  const g = mob ? 18 : 30, cote = mob ? 14 : 22;
+  let n, w;
+  if (mob) { n = 2; w = Math.max(100, Math.min(150, Math.floor((larg - 2 * cote - 3 * g) / 2))); }
+  else { w = 148; n = Math.max(2, Math.floor((larg - 2 * cote - g) / (w + g))); }
+  const sig = [n, w, mob, keys.map(k => k + ':' + S.series[k].cartes.length + JSON.stringify(boosterCfg(S.series[k]))).join('|')].join('#');
+  const v = $('#vEtagere');
+  if (sig !== ET.sig || !$('#armoire').firstChild) {
+    ET.sig = sig;
+    const cases = keys.map(k => {
+      const s = S.series[k], c = s.cartes.length, nom = esc(nomDe(s));
+      return { html: `<div class="emplacement"><button type="button" class="etagere-booster" data-k="${esc(k)}" data-act="ouvrir" aria-label="Ouvrir le booster ${nom}" title="${nom} · ${c} carte${c > 1 ? 's' : ''}">${svgBooster(s)}</button><button type="button" class="crayon desktop" data-k="${esc(k)}" data-act="modifier" title="Modifier la collection" aria-label="Modifier ${nom}">✎</button></div>`, plaque: `<div class="plaque" title="${nom}">${nom}</div>` };
+    });
+    if (!mob) cases.push({ html: '<div class="emplacement nouvelle"><button type="button" class="etagere-booster" data-act="nouvelle"><b>+</b>Nouvelle collection</button></div>', plaque: '<div></div>' });
+    const nbR = Math.max(2, Math.ceil(cases.length / n));
+    let h = '';
+    for (let r = 0; r < nbR; r++) {
+      const lot = cases.slice(r * n, r * n + n);
+      h += `<div class="rayon"><div class="emplacements">${lot.map(x => x.html).join('')}</div><div class="planche">${lot.map(x => x.plaque).join('')}</div></div>`;
+    }
+    const garde = v.scrollTop;
+    $('#armoire').innerHTML = `<div class="armoire" style="--n:${n};--w:${w}px;--g:${g}px"><div class="armoire-corniche"></div><div class="armoire-corps"><div class="armoire-cote"></div><div class="armoire-interieur">${h}</div><div class="armoire-cote"></div></div><div class="armoire-socle"></div></div>`;
+    v.scrollTop = garde;
   }
-  const larg = (el.clientWidth || 900) - (estMobile() ? 20 : 52);
-  const g = estMobile() ? 16 : 34;
-  const w = estMobile() ? Math.min(160, Math.floor((larg - g) / 2)) : 168;
-  const n = Math.max(1, Math.floor((larg + g) / (w + g)));
-  let h = '';
-  for (let i = 0; i < keys.length; i += n) {
-    const lot = keys.slice(i, i + n);
-    h += `<div class="rayon" style="--n:${n};--w:${w}px;--g:${g}px">` +
-      lot.map(k => `<button type="button" class="booster" data-k="${esc(k)}" data-act="ouvrir" aria-label="Ouvrir le booster ${esc(nomDe(S.series[k]))}">${svgBooster(S.series[k])}</button>`).join('') +
-      '<div class="planche"></div>' +
-      lot.map(k => { const s = S.series[k], c = s.cartes.length; return `<div class="etiquette"><div class="nom">${svgSymbole(symboleDe(s), 16)}<span>${esc(nomDe(s))}</span></div><div class="meta"><span>${c} carte${c > 1 ? 's' : ''}</span><button class="lien desktop" type="button" data-k="${esc(k)}" data-act="modifier">Modifier</button></div></div>`; }).join('') +
-      '</div>';
+  // À l'ouverture de l'appli : on descend jusqu'au rayon des boosters les plus récents.
+  if (ET.premier && keys.length) {
+    ET.premier = false;
+    const der = $$('#armoire .etagere-booster[data-k]').pop(), r = der && der.closest('.rayon');
+    if (r) { const d = r.getBoundingClientRect().bottom - v.getBoundingClientRect().bottom + 40; if (d > 0) v.scrollTop += d; }
   }
-  el.innerHTML = h;
 }
-$('#rayons').addEventListener('click', e => {
+$('#armoire').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
-  if (b.dataset.act === 'ouvrir') location.hash = '#/booster/' + encodeURIComponent(b.dataset.k);
+  if (b.dataset.act === 'ouvrir') { O.source = b; location.hash = '#/booster/' + encodeURIComponent(b.dataset.k); }
   else if (b.dataset.act === 'modifier') location.hash = '#/atelier/' + encodeURIComponent(b.dataset.k);
   else if (b.dataset.act === 'nouvelle') ouvrirCollection(null);
 });
 
 // ================= Ouvrir un booster =================
-// Le booster se déchire, puis les cartes arrivent une à une, dans l'ordre de la collection :
-// un toucher retourne la carte, le suivant passe à la carte d'après. Pour finir, toutes les cartes.
-const O = { k: null, cartes: [], i: -1, etat: 'ferme' };
-function ouvrirBooster(k) {
+// Le booster vole de l'étagère au centre de l'écran. Au toucher : il frissonne, une ligne de
+// lumière traverse le haut, la bande se déchire, les cartes sortent du paquet et se posent.
+// Chaque toucher retourne la carte du dessus, puis la fait partir : la suivante est dessous.
+// Plus la carte est rare, plus la révélation est spectaculaire.
+const O = { k: null, cartes: [], i: 0, etat: 'ferme', jeton: 0, occupe: false, fermeture: false, source: null };
+const NIVEAU = { '': 0, rare: 1, promo: 2, holo: 2, 'full-art': 3, secrete: 4 };
+async function ouvrirBooster(k) {
   const s = S.series[k]; if (!s) { location.hash = '#/'; return; }
-  O.k = k; O.cartes = cartesDe(s); O.i = -1; O.etat = 'ferme';
-  $('#ouverture').hidden = false; document.body.classList.add('sans-defilement');
+  const ov = $('#ouverture');
+  if (!ov.hidden && O.k === k && !O.fermeture) return;
+  const j = ++O.jeton;
+  Object.assign(O, { k, cartes: cartesDe(s), i: 0, etat: 'ferme', occupe: false, fermeture: false });
   $('#oTitre').innerHTML = `${svgSymbole(symboleDe(s), 22)}<span>${esc(nomDe(s))}</span>`;
-  const cfg = boosterCfg(s), p = prefixe();
-  $('#oScene').innerHTML = `<button type="button" class="o-booster" id="oBooster" aria-label="Ouvrir le booster"><div class="o-haut">${M.boosterFace(cfg, p + 'h', '36 0 72 14')}</div><div class="o-corps">${M.boosterFace(cfg, p + 'c', '36 14 72 104')}</div></button>`;
+  const cfg = boosterCfg(s), p = prefixe(), nb = Math.min(3, O.cartes.length);
+  $('#oScene').innerHTML = `<div class="o-stage" id="oStage"><div class="o-sortie" id="oSortie">${Array.from({ length: nb }, () => svgVerso()).join('')}</div>` +
+    `<div class="o-paquet" id="oPaquet" role="button" tabindex="0" aria-label="Ouvrir le booster"><div class="o-haut">${M.boosterFace(cfg, p + 'h', '36 0 72 14')}</div><div class="o-corps">${M.boosterFace(cfg, p + 'c', '36 14 72 104')}</div><div class="o-ligne"></div></div></div>`;
   $('#oAide').innerHTML = O.cartes.length ? 'Touche le booster pour l’ouvrir' : 'Ce booster est encore vide.';
   $('#oActions').innerHTML = O.cartes.length ? '' : '<button class="btn primaire desktop" type="button" data-act="atelier">Ajouter des cartes</button>';
-  O.cartes.forEach(c => { if (c.image && c.image.id) mini(c.image.id); });
+  O.cartes.forEach(c => svgVignette(c, 'pre_'));   // prépare les dessins des cartes
+  document.body.classList.add('sans-defilement');
+  montrerPlein(ov);
+  const src = O.source && O.source.isConnected && O.source.dataset.k === k ? O.source : null;
+  O.source = null;
+  const paquet = $('#oPaquet');
+  if (src && visibleA(src.getBoundingClientRect())) {
+    const petit = versRect(src.getBoundingClientRect()), grand = versRect(paquet.getBoundingClientRect()), stage = $('#oStage');
+    stage.style.visibility = 'hidden'; src.classList.add('parti');
+    const vol = await voler(svgBooster(s), petit, grand, false, false);
+    if (j === O.jeton) stage.style.visibility = '';
+    await apresRendu(); vol.remove();
+    if (j !== O.jeton) return;
+  } else {
+    $$('#armoire .etagere-booster.parti').forEach(x => x.classList.remove('parti'));
+    const b = $(`#armoire .etagere-booster[data-k="${CSS.escape(k)}"]`); if (b) b.classList.add('parti');
+    paquet.animate([{ transform: 'scale(.6) translateY(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  paquet.classList.add('flotte');
 }
-function fermerOuverture(sansNav) {
-  if ($('#ouverture').hidden) return;
-  $('#ouverture').hidden = true; $('#oScene').innerHTML = ''; O.etat = 'ferme';
+async function fermerOuverture(parRoute) {
+  const ov = $('#ouverture');
+  if (ov.hidden || O.fermeture) return;
+  O.fermeture = true;
+  const j = ++O.jeton, k = O.k, avecPaquet = O.etat === 'ferme' && $('#oPaquet');
+  O.etat = 'ferme'; O.occupe = false;
+  if (!parRoute && location.hash.startsWith('#/booster')) location.hash = '#/';
+  let cible = null;
+  if (avecPaquet) { await attendre(40); cible = $(`#armoire .etagere-booster[data-k="${CSS.escape(k)}"]`); }
+  if (cible && visibleA(cible.getBoundingClientRect())) {
+    // Le booster encore fermé retourne à sa place sur l'étagère.
+    const paquet = $('#oPaquet'), grand = versRect(paquet.getBoundingClientRect()), petit = versRect(cible.getBoundingClientRect());
+    $('#oStage').style.visibility = 'hidden'; cible.classList.add('parti');
+    const s = S.series[k], fondu = cacherPlein(ov);
+    const vol = s ? await voler(svgBooster(s), petit, grand, true, false) : null;
+    cible.classList.remove('parti'); if (vol) vol.remove();
+    await fondu;
+  } else await cacherPlein(ov);
+  O.fermeture = false;
+  if (j !== O.jeton) return;   // un autre booster s'ouvre déjà
+  $$('#armoire .etagere-booster.parti').forEach(x => x.classList.remove('parti'));
+  ov.hidden = true; ov.classList.remove('visible');
+  $('#oScene').innerHTML = '';
   if ($('#loupe').hidden) document.body.classList.remove('sans-defilement');
-  if (!sansNav && location.hash.startsWith('#/booster')) location.hash = '#/';
 }
-function dechirer() {
-  if (!O.cartes.length) return;
-  O.etat = 'dechire';
-  $('#oBooster').classList.add('dechire');
+const coucheDessus = () => $$('#oTable .o-carte').find(x => +x.dataset.n === O.i && !x.classList.contains('partie'));
+const c3Dessus = () => { if (O.etat === 'cartes') { const el = coucheDessus(); return el && el.querySelector('.c3'); } return null; };
+async function dechirer() {
+  if (O.etat !== 'ferme' || O.occupe || O.fermeture || !O.cartes.length || !$('#oStage')) return;
+  O.occupe = true; O.etat = 'ouverture';
+  const j = O.jeton, paquet = $('#oPaquet'), haut = paquet.querySelector('.o-haut'), corps = paquet.querySelector('.o-corps'), ligne = paquet.querySelector('.o-ligne'), sortie = $('#oSortie');
   $('#oAide').textContent = '';
-  setTimeout(() => {
-    if (O.etat !== 'dechire') return;
-    $('#oScene').innerHTML = `<div class="o-pile">${svgVerso()}${svgVerso()}</div>`;
-    O.etat = 'cartes';
-    $('#oActions').innerHTML = '<button class="btn" type="button" data-act="tout">Tout voir</button>';
-    montrerCarte(0);
-  }, 700);
+  paquet.classList.remove('flotte'); paquet.classList.add('tremble');
+  // 1. Une ligne de lumière traverse le haut du paquet.
+  await ligne.animate([{ transform: 'scaleX(0)', opacity: 1 }, { transform: 'scaleX(1)', opacity: 1 }], { duration: 560, easing: 'cubic-bezier(.55,0,.3,1)', fill: 'forwards' }).finished;
+  if (j !== O.jeton) return;
+  paquet.classList.remove('tremble');
+  // 2. La bande du haut se déchire et s'envole.
+  const rh = haut.getBoundingClientRect();
+  eclats(rh.left + rh.width / 2, rh.bottom, { n: 28, portee: rh.width * 0.9, plat: true, chute: 20, couleurs: ['#FFF6D6', '#E8C46A', '#FFFFFF'], duree: 850 });
+  haut.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(18%,-120%) rotate(14deg)', opacity: 1, offset: 0.45 }, { transform: 'translate(46%,-260%) rotate(34deg)', opacity: 0 }], { duration: 700, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'forwards' });
+  ligne.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, fill: 'forwards' });
+  await attendre(160);
+  // 3. Les cartes sortent du paquet.
+  if (!$('#oStage')) return;
+  const ph = $('#oStage').offsetHeight;
+  await sortie.animate([{ transform: 'none' }, { transform: `translateY(${(-ph * 0.52).toFixed(1)}px)` }], { duration: 700, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'forwards' }).finished;
+  if (j !== O.jeton) return;
+  // 4. Le paquet vide tombe.
+  corps.animate([{ transform: 'none', opacity: 1 }, { transform: `translateY(${(ph * 0.9).toFixed(1)}px) rotate(5deg)`, opacity: 0 }], { duration: 620, easing: 'cubic-bezier(.5,0,.75,0)', fill: 'forwards' });
+  await attendre(240);
+  if (j !== O.jeton) return;
+  // 5. La pile se pose au centre.
+  const de = versRect(sortie.getBoundingClientRect());
+  $('#oScene').insertAdjacentHTML('beforeend', '<div class="o-table" id="oTable"><div class="o-rayons" id="oRayons"></div><div class="o-label" id="oLabel"></div></div>');
+  for (let n = 0; n < Math.min(4, O.cartes.length); n++) ajouterCouche(n);
+  const table = $('#oTable'), vers = table.getBoundingClientRect();
+  sortie.style.visibility = 'hidden';
+  table.style.transformOrigin = '0 0';
+  await table.animate([{ transform: `translate(${(de.left - vers.left).toFixed(1)}px,${(de.top - vers.top).toFixed(1)}px) scale(${(de.width / vers.width).toFixed(4)})` }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.25,.8,.25,1)' }).finished;
+  if (j !== O.jeton) return;
+  table.style.transformOrigin = '';
+  const st = $('#oStage'); if (st) st.remove();
+  O.etat = 'cartes'; O.occupe = false;
+  $('#oActions').innerHTML = '<button class="btn" type="button" data-act="tout">Tout voir</button>';
+  majAideOuverture(false);
 }
-async function montrerCarte(i) {
-  O.i = i; const c = O.cartes[i];
-  const el = document.createElement('div');
-  el.className = 'o-carte entree'; el.dataset.rarete = c.rarete || ''; if (c.promo) el.dataset.promo = '1';
-  el.innerHTML = `<div class="o-inner"><div class="face dos">${svgVerso()}</div><div class="face recto"><div class="chargement"></div></div></div><div class="holo"></div>`;
-  $('#oScene').appendChild(el);
-  const pile = $('#oScene .o-pile'); if (pile) pile.style.visibility = O.cartes.length - i > 1 ? 'visible' : 'hidden';
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('entree')));
-  $('#oAide').innerHTML = `Carte ${i + 1} sur ${O.cartes.length} · touche pour la retourner`;
-  const svg = await svgVignette(c);
-  const r = el.querySelector('.recto'); if (r) r.innerHTML = svg;
+function ajouterCouche(n) {
+  const c = O.cartes[n], t = $('#oTable'); if (!c || !t) return;
+  const r = rareteFx(c), el = document.createElement('div');
+  el.className = 'o-carte'; el.dataset.n = n; el.dataset.r = r;
+  el.style.setProperty('--i', Math.min(3, n - O.i));
+  el.innerHTML = `<div class="c3" data-r="${r}"><div class="c3-in"><div class="o-flip"><div class="face dos"><div class="c3-svg">${svgVerso()}</div><div class="c3-fx c3-glare"></div></div><div class="face recto"><div class="c3-svg"><div class="chargement"></div></div>${couchesFx(r)}</div></div></div></div>`;
+  t.appendChild(el);
+  svgVignette(c).then(svg => { const f = el.querySelector('.recto .c3-svg'); if (f) f.innerHTML = svg; });
 }
-function avancer() {
+function majAideOuverture(retournee) {
+  const n = O.cartes.length, c = O.cartes[O.i]; if (!c) return;
+  if (!retournee) { $('#oAide').innerHTML = `Carte ${O.i + 1} sur ${n}<br><span style="font-weight:700;opacity:.7">touche pour la retourner</span>`; return; }
+  const r = rareteFx(c), nom = r === 'secrete' ? 'Secrète' : (NOMS_FX[r] || (c.rarete && M.RAR[c.rarete] ? M.RAR[c.rarete].nom : ''));
+  $('#oAide').innerHTML = `${esc(titreCarte(c))}${nom ? ` · <b>${esc(nom)}</b>` : ''}<br><span style="font-weight:700;opacity:.7">${O.i + 1} sur ${n} · touche pour continuer</span>`;
+}
+function flash() { const f = document.createElement('div'); f.className = 'o-flash'; document.body.appendChild(f); f.animate([{ opacity: 0 }, { opacity: 0.95, offset: 0.2 }, { opacity: 0 }], { duration: 1000, easing: 'ease-out' }).finished.then(() => f.remove()); }
+async function retourner(el) {
+  O.occupe = true;
+  const j = O.jeton, c = O.cartes[O.i], r = rareteFx(c), niv = NIVEAU[r] || 0;
+  const flip = el.querySelector('.o-flip'), c3 = el.querySelector('.c3');
+  // Le suspense : la carte s'illumine (et tremble pour une carte secrète) avant de se retourner.
+  if (niv >= 3) {
+    el.classList.add('dore');
+    if (niv === 4) { el.classList.add('tremble'); $('#oAide').innerHTML = '<b>Oh…</b>'; await attendre(1200); el.classList.remove('tremble'); }
+    else await attendre(520);
+  } else if (niv === 2) { el.classList.add('lueur'); await attendre(260); }
+  if (j !== O.jeton) return;
+  relacher(c3);
+  const duree = niv >= 3 ? 860 : 640;
+  if (niv === 4) setTimeout(() => { if (j === O.jeton) flash(); }, duree * 0.38);
+  const a = flip.animate([{ transform: 'rotateY(0deg)' }, { transform: 'translateZ(70px) rotateY(90deg)', offset: 0.45 }, { transform: 'rotateY(180deg)' }], { duration: duree, easing: 'cubic-bezier(.3,.6,.25,1)', fill: 'forwards' });
+  try { await a.finished; } catch (e) { return; }
+  el.classList.add('retournee'); a.cancel();
+  el.classList.remove('dore', 'lueur');
+  if (j !== O.jeton) return;
+  reveler(el, r, niv);
+  majAideOuverture(true);
+  O.occupe = false;
+}
+function reveler(el, r, niv) {
+  const c3 = el.querySelector('.c3');
+  if (r) { el.classList.add('brille'); c3.classList.add('vivant'); }
+  if (!niv) return;
+  const box = $('#oTable').getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, w = box.width;
+  const lab = $('#oLabel'); lab.dataset.r = r; lab.textContent = NOMS_FX[r] || ''; lab.classList.add('on');
+  const ray = $('#oRayons');
+  el.animate([{ scale: 1 }, { scale: 1 + 0.025 * niv }, { scale: 1 }], { duration: 520, easing: 'ease-out' });
+  if (r === 'rare') eclats(x, y, { n: 16, couleurs: ['#FFFFFF', '#E4EEFF', '#C9D3F2'], portee: w * 0.75, duree: 900 });
+  else if (r === 'promo') { ray.className = 'o-rayons pastel on'; eclats(x, y, { n: 28, etoiles: true, couleurs: ['#FFC2EA', '#C2EFFF', '#FFF0B8', '#D9C6FF'], portee: w * 0.9, duree: 1100 }); }
+  else if (r === 'holo') { ray.className = 'o-rayons argent on'; eclats(x, y, { n: 36, couleurs: ['#FF6EC4', '#FFCF6B', '#7DFFCF', '#6AAEFF', '#C48DFF', '#FFFFFF'], portee: w * 1.05, duree: 1200 }); }
+  else if (r === 'full-art') { ray.className = 'o-rayons on'; eclats(x, y, { n: 46, etoiles: true, couleurs: ['#FFE7A8', '#E8C46A', '#FFFFFF', '#F7D77A'], portee: w * 1.15, duree: 1300 }); }
+  else if (r === 'secrete') {
+    ray.className = 'o-rayons on';
+    eclats(x, y, { n: 80, etoiles: true, taille: 7, couleurs: ['#FFE7A8', '#E8C46A', '#FFFFFF', '#FFF6D6'], portee: w * 1.6, duree: 1600, etale: 250 });
+    setTimeout(() => eclats(x, y, { n: 40, etoiles: true, taille: 8, couleurs: ['#FFF6D6', '#E8C46A'], portee: w * 1.1, duree: 1400 }), 420);
+  }
+}
+async function avancer() {
+  if (O.occupe || O.fermeture) return;
   if (O.etat === 'ferme') { dechirer(); return; }
   if (O.etat !== 'cartes') return;
-  const el = $('#oScene .o-carte:not(.partie)'); if (!el) return;
-  const c = O.cartes[O.i];
-  if (!el.classList.contains('retournee')) {
-    el.classList.add('retournee');
-    if (estRare(c) || c.promo) setTimeout(() => el.classList.add('brille'), 420);
-    const r = c.promo ? 'Promo' : (c.rarete && M.RAR[c.rarete] ? M.RAR[c.rarete].nom : '');
-    $('#oAide').innerHTML = `${esc(titreCarte(c))}${r ? ` · <b>${esc(r)}</b>` : ''}<br><span style="font-weight:700;opacity:.7">${O.i + 1} sur ${O.cartes.length} · touche pour continuer</span>`;
-    return;
-  }
-  el.classList.add('partie'); setTimeout(() => el.remove(), 480);
-  if (O.i + 1 < O.cartes.length) montrerCarte(O.i + 1); else recap();
+  const el = coucheDessus(); if (!el) return;
+  if (!el.classList.contains('retournee')) { await retourner(el); return; }
+  // La carte part sur le côté ; la suivante est déjà dessous.
+  O.occupe = true;
+  relacher(el.querySelector('.c3'));
+  el.classList.add('partie'); el.style.zIndex = 30;
+  $('#oLabel').classList.remove('on'); $('#oRayons').className = 'o-rayons';
+  el.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(-72vw,-4vh) rotate(-16deg)', opacity: 0 }], { duration: 560, easing: 'cubic-bezier(.5,0,.75,.3)', fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
+  O.i++;
+  if (O.i >= O.cartes.length) { await attendre(380); O.occupe = false; recap(); return; }
+  $$('#oTable .o-carte:not(.partie)').forEach(x => x.style.setProperty('--i', Math.min(3, +x.dataset.n - O.i)));
+  ajouterCouche(O.i + 3);
+  majAideOuverture(false);
+  await attendre(240);
+  O.occupe = false;
 }
 async function recap() {
-  O.etat = 'fini';
-  const n = O.cartes.length;
-  $('#oScene').innerHTML = `<div class="o-recap">${O.cartes.map(c => `<button type="button" class="o-mini" data-id="${c.id}" aria-label="${esc(titreCarte(c))}"><span class="vsvg"></span></button>`).join('')}</div>`;
+  O.etat = 'fini'; O.occupe = false;
+  const n = O.cartes.length, j = O.jeton;
+  $('#oScene').innerHTML = `<div class="o-recap" id="oRecap">${O.cartes.map(c => htmlCarte(c, '', { vivant: true, attrs: ' role="button" tabindex="0"' })).join('')}</div>`;
   $('#oAide').innerHTML = `${n} carte${n > 1 ? 's' : ''} dans ce booster`;
   $('#oActions').innerHTML = '<button class="btn" type="button" data-act="etagere">Retour à l’étagère</button><button class="btn" type="button" data-act="classeur">Voir dans le classeur</button><button class="btn primaire desktop" type="button" data-act="atelier">Modifier la collection</button>';
-  for (const b of $$('#oScene .o-mini')) { const c = S.cartes[b.dataset.id]; if (!c) continue; const svg = await svgVignette(c); const v = b.querySelector('.vsvg'); if (v) v.innerHTML = svg; }
+  // Des cartes aussi grandes que possible, en rangées équilibrées (6 cartes : 2 rangées de 3).
+  const sc = $('#oScene'), mob = estMobile(), gap = mob ? 12 : 22;
+  const rangs = Math.ceil(n / (mob ? 3 : 5)), cols = Math.ceil(n / rangs);
+  const larg = Math.floor(Math.max(mob ? 90 : 120, Math.min(mob ? 160 : 250, (sc.clientWidth - 48 - (cols - 1) * gap) / cols, ((sc.clientHeight - 90 - (rangs - 1) * gap) / rangs) * 504 / 704)));
+  $('#oRecap').style.gridTemplateColumns = `repeat(${cols},${larg}px)`;
+  const items = $$('#oRecap .c3');
+  items.forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(46px) scale(.86) rotate(-4deg)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: i * 60, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+  for (const el of items) {
+    const c = S.cartes[el.dataset.id]; if (!c) continue;
+    const svg = await svgVignette(c);
+    if (j !== O.jeton) return;
+    el.querySelector('.c3-svg').innerHTML = svg;
+  }
 }
 $('#oScene').addEventListener('click', e => {
-  const m = e.target.closest('.o-mini');
-  if (m) { ouvrirLoupe(m.dataset.id, O.cartes.map(c => c.id)); return; }
+  const m = e.target.closest('#oRecap .c3');
+  if (m) { ouvrirLoupe(m.dataset.id, O.cartes.map(c => c.id), m, { trouver: id => $(`#oRecap .c3[data-id="${CSS.escape(id)}"]`) }); return; }
   if (O.etat !== 'fini') avancer();
 });
+brancherRelief($('#oScene'), c3Dessus, 16);
+brancherSurvol($('#oScene'), 14, '#oRecap .c3');
 $('#oActions').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
-  if (a === 'tout') recap();
-  else if (a === 'etagere') location.hash = '#/';
+  if (a === 'tout') { O.jeton++; recap(); }
+  else if (a === 'etagere') fermerOuverture();
   else if (a === 'classeur') location.hash = '#/classeur/' + encodeURIComponent(O.k);
   else if (a === 'atelier') location.hash = '#/atelier/' + encodeURIComponent(O.k);
 });
@@ -1061,8 +1402,9 @@ $('#oFermer').addEventListener('click', () => fermerOuverture());
 
 // ================= Classeur =================
 // Les collections dans l'ordre de leur date ; chacune commence par une page de garde,
-// puis ses cartes par pages de 9, dans l'ordre de la collection.
-const CL = { pages: [], i: 0, cible: null };
+// puis ses cartes par pages de 9, dans l'ordre de la collection. La taille des pages suit
+// la place disponible ; les pages tournent pour de vrai.
+const CL = { pages: [], i: 0, cible: null, anim: false };
 function pagesClasseur() {
   const pages = [];
   ordreCollections().forEach(k => {
@@ -1072,68 +1414,120 @@ function pagesClasseur() {
   });
   return pages;
 }
-const parDouble = () => (window.innerWidth >= 1000 ? 2 : 1);
+const parDouble = () => (!estMobile() && $('#clLivre').clientWidth >= 900 ? 2 : 1);
+function tailleClasseur(n) {
+  const livre = $('#clLivre'), mob = estMobile();
+  const W = livre.clientWidth - (mob ? 16 : 2 * (50 + 16) + 20), H = livre.clientHeight - (mob ? 76 : 26);
+  const kRw = n === 2 ? 0.085 : 0.05, kCp = 0.055;
+  const pw = Math.max(130, Math.floor(Math.min(W / (n + kRw + 2 * kCp), H / (1 / 0.72 + 2 * kCp))));
+  const r = $('#clReliure').style;
+  r.setProperty('--pw', pw + 'px'); r.setProperty('--rw', Math.round(pw * kRw) + 'px');
+  r.setProperty('--cp', Math.round(Math.min(32, Math.max(10, pw * kCp))) + 'px');
+}
 function rendreClasseur(cible) {
   CL.pages = pagesClasseur();
   $('#clAller').innerHTML = '<option value="">Aller à une collection…</option>' + ordreCollections().map(k => `<option value="${esc(k)}">${esc(nomDe(S.series[k]))}</option>`).join('');
   if (cible && cible !== CL.cible && S.series[cible]) CL.i = Math.max(0, CL.pages.findIndex(p => p.k === cible));
   CL.cible = cible || null;
-  afficherDouble();
+  if (!CL.anim) afficherDouble();
 }
-function pageHtml(pg, num) {
-  if (!pg) return '<div class="cl-page vierge"></div>';
-  const s = S.series[pg.k];
+const TROUS = '<div class="cl-trous"><i></i><i></i><i></i><i></i></div>';
+const ANNEAUX = '<div class="cl-anneaux"><span></span><span></span><span></span><span></span></div>';
+function pageHtml(i, cote) {
+  const pg = CL.pages[i];
+  if (!pg) return `<div class="cl-page vierge ${cote}">${TROUS}</div>`;
+  const s = S.series[pg.k]; if (!s) return `<div class="cl-page vierge ${cote}">${TROUS}</div>`;
   if (pg.t === 'garde') {
     const n = s.cartes.length;
-    return `<div class="cl-page garde"><div class="cl-booster">${svgBooster(s)}</div><h2>${svgSymbole(symboleDe(s), 22)}<span>${esc(nomDe(s))}</span></h2><p>${esc(dateLisible(dateDe(s)))} · ${n} carte${n > 1 ? 's' : ''}</p><div class="cl-num">${num + 1}</div></div>`;
+    return `<div class="cl-page garde ${cote}">${TROUS}<div class="cl-garde-booster">${svgBooster(s)}</div><h2>${svgSymbole(symboleDe(s), 22)}<span>${esc(nomDe(s))}</span></h2><p>${esc(dateLisible(dateDe(s)))} · ${n} carte${n > 1 ? 's' : ''}</p><div class="cl-num">${i + 1}</div></div>`;
   }
-  return `<div class="cl-page"><div class="pochettes">${Array.from({ length: 9 }, (_, j) => (pg.ids[j] ? `<button type="button" class="pochette" data-id="${pg.ids[j]}" aria-label="${esc(titreCarte(S.cartes[pg.ids[j]]))}"><span class="vsvg"></span></button>` : '<div class="pochette"></div>')).join('')}</div><div class="cl-num">${num + 1}</div></div>`;
+  return `<div class="cl-page ${cote}">${TROUS}<div class="pochettes">${Array.from({ length: 9 }, (_, j) => { const c = S.cartes[pg.ids[j]]; return `<div class="pochette">${c ? htmlCarte(c, '', { vivant: true, attrs: ` role="button" tabindex="0" aria-label="${esc(titreCarte(c))}"` }) : ''}</div>`; }).join('')}</div><div class="cl-num">${i + 1}</div></div>`;
 }
+const htmlDouble = (i, n) => (n === 1 ? ANNEAUX + pageHtml(i, 'droite') : pageHtml(i, 'gauche') + ANNEAUX + pageHtml(i + 1, 'droite'));
 function afficherDouble() {
   const n = parDouble(), el = $('#clDouble');
-  el.classList.toggle('deux', n === 2); el.classList.toggle('une', n === 1);
+  tailleClasseur(n);
+  el.classList.toggle('une', n === 1);
   if (!CL.pages.length) {
-    el.innerHTML = '<div class="cl-page garde"><h2>Le classeur est vide</h2><p>Les cartes de vos collections viendront se ranger ici.</p></div>';
+    el.innerHTML = `${n === 1 ? ANNEAUX : ''}<div class="cl-page garde droite"><h2>Le classeur est vide</h2><p>Les cartes de vos collections viendront se ranger ici.</p></div>`;
     $('#clPrec').disabled = $('#clSuiv').disabled = true; $('#clPage').textContent = ''; return;
   }
   CL.i = Math.max(0, Math.min(CL.i - (CL.i % n), CL.pages.length - 1));
-  const pages = []; for (let j = 0; j < n; j++) pages.push(CL.pages[CL.i + j] || null);
-  el.innerHTML = pages.map((pg, j) => pageHtml(pg, CL.i + j)).join('<div class="anneaux"><span></span><span></span><span></span><span></span></div>');
+  CL.i -= CL.i % n;
+  el.innerHTML = htmlDouble(CL.i, n);
   $('#clPrec').disabled = CL.i <= 0; $('#clSuiv').disabled = CL.i + n >= CL.pages.length;
   const fin = Math.min(CL.pages.length, CL.i + n);
   $('#clPage').textContent = fin > CL.i + 1 ? `Pages ${CL.i + 1} et ${fin} sur ${CL.pages.length}` : `Page ${CL.i + 1} sur ${CL.pages.length}`;
   remplirPochettes(el);
+  precharger(n);
 }
 async function remplirPochettes(racine) {
-  for (const v of racine.querySelectorAll('.pochette[data-id] .vsvg')) {
-    const c = S.cartes[v.parentElement.dataset.id]; if (!c) continue;
+  for (const c3 of racine.querySelectorAll('.pochette .c3[data-id]')) {
+    const v = c3.querySelector('.c3-svg'); if (v.firstChild) continue;
+    const c = S.cartes[c3.dataset.id]; if (!c) continue;
     const svg = await svgVignette(c);
-    if (v.isConnected) v.innerHTML = svg;
+    if (v.isConnected && !v.firstChild) v.innerHTML = svg;
   }
 }
-function tourner(d) {
-  const n = parDouble(), ni = CL.i - (CL.i % n) + d * n;
-  if (ni < 0 || ni >= CL.pages.length) return;
-  const el = $('#clDouble');
-  el.classList.add(d > 0 ? 'sort-g' : 'sort-d');
-  setTimeout(() => {
-    CL.i = ni; afficherDouble();
-    el.classList.remove('sort-g', 'sort-d'); el.classList.add(d > 0 ? 'sort-d' : 'sort-g');
-    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('sort-g', 'sort-d')));
-  }, 200);
+// Prépare les dessins des pages voisines, pour qu'elles s'affichent tout de suite.
+function precharger(n) {
+  const ids = [];
+  for (let i = Math.max(0, CL.i - n); i < Math.min(CL.pages.length, CL.i + 2 * n); i++) if (CL.pages[i].ids) ids.push(...CL.pages[i].ids);
+  (async () => { for (const id of ids) if (S.cartes[id]) await svgVignette(S.cartes[id], 'pre_'); })();
+}
+async function tourner(d) {
+  const n = parDouble(), base = CL.i - (CL.i % n), ni = base + d * n;
+  if (CL.anim || ni < 0 || ni >= CL.pages.length) return;
+  fermerLoupe(true);
+  CL.anim = true; CL.i = base;
+  const dbl = $('#clDouble');
+  // Le dessous (visible pendant que la feuille tourne) et la feuille elle-même.
+  let dessous, devant, derriere, coteDevant, coteDerriere;
+  if (n === 2) {
+    if (d > 0) { dessous = pageHtml(CL.i, 'gauche') + ANNEAUX + pageHtml(ni + 1, 'droite'); devant = CL.i + 1; derriere = ni; coteDevant = 'droite'; coteDerriere = 'gauche'; }
+    else { dessous = pageHtml(ni, 'gauche') + ANNEAUX + pageHtml(CL.i + 1, 'droite'); devant = CL.i; derriere = ni + 1; coteDevant = 'gauche'; coteDerriere = 'droite'; }
+  } else {
+    dessous = ANNEAUX + pageHtml(d > 0 ? ni : CL.i, 'droite'); devant = d > 0 ? CL.i : ni; derriere = null; coteDevant = 'droite'; coteDerriere = 'gauche';
+  }
+  dbl.innerHTML = dessous;
+  const pages = dbl.querySelectorAll(':scope>.cl-page'), place = n === 2 && d < 0 ? pages[0] : pages[pages.length - 1];
+  const f = document.createElement('div');
+  f.className = 'cl-feuille';
+  f.innerHTML = `<div class="ff recto">${pageHtml(devant, coteDevant)}</div><div class="ff verso">${derriere == null ? `<div class="cl-page vierge ${coteDerriere}"></div>` : pageHtml(derriere, coteDerriere)}</div>`;
+  Object.assign(f.style, { left: place.offsetLeft + 'px', width: place.offsetWidth + 'px', height: place.offsetHeight + 'px', transformOrigin: n === 2 && d < 0 ? 'calc(100% + var(--rw) / 2) 50%' : 'calc(var(--rw) / -2) 50%' });
+  dbl.appendChild(f);
+  remplirPochettes(dbl);
+  const debut = n === 1 && d < 0 ? -180 : 0, fin = n === 2 && d < 0 ? 180 : (n === 1 && d < 0 ? 0 : -180);
+  const duree = matchMedia('(prefers-reduced-motion: reduce)').matches ? 10 : 720;
+  const opts = { duration: duree, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'forwards' };
+  const kf = [{ transform: `rotateY(${debut}deg)` }, { transform: `rotateY(${fin}deg)` }];
+  if (n === 1) { kf[0].opacity = d > 0 ? 1 : 0; kf.splice(1, 0, { transform: `rotateY(${(debut + fin) / 2}deg)`, opacity: 1 }); kf[2].opacity = d > 0 ? 0 : 1; }
+  const a = f.animate(kf, opts);
+  f.querySelector('.recto').animate([{ filter: 'brightness(1)' }, { filter: 'brightness(.72)' }], opts);
+  f.querySelector('.verso').animate([{ filter: 'brightness(.72)' }, { filter: 'brightness(1)' }], opts);
+  try { await a.finished; } catch (e) { /* rien */ }
+  CL.i = ni; CL.anim = false;
+  afficherDouble();
 }
 $('#clPrec').addEventListener('click', () => tourner(-1));
 $('#clSuiv').addEventListener('click', () => tourner(1));
 $('#clAller').addEventListener('change', e => { const k = e.target.value; if (!k) return; CL.i = Math.max(0, CL.pages.findIndex(p => p.k === k)); afficherDouble(); e.target.value = ''; });
-$('#clDouble').addEventListener('click', e => { const b = e.target.closest('.pochette[data-id]'); if (b) ouvrirLoupe(b.dataset.id, CL.pages.flatMap(p => p.ids || [])); });
+const dansPochette = id => $(`#clDouble>.cl-page .pochette .c3[data-id="${CSS.escape(id)}"]`);
+$('#clDouble').addEventListener('click', e => {
+  const c3 = e.target.closest('.pochette .c3[data-id]'); if (!c3 || CL.anim) return;
+  ouvrirLoupe(c3.dataset.id, CL.pages.flatMap(p => p.ids || []), c3, { poche: true, trouver: dansPochette });
+});
+brancherSurvol($('#clDouble'), 10);
 (function () {
   let x0 = null; const el = $('#clLivre');
-  el.addEventListener('pointerdown', e => { x0 = e.clientX; });
+  el.addEventListener('pointerdown', e => { x0 = e.pointerType === 'mouse' ? null : e.clientX; });
   el.addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 60) tourner(dx < 0 ? 1 : -1); });
 })();
 
 // ================= Toutes les cartes =================
-const TC = { copier: null, obs: null, liste: [] };
+// Regroupées par collection, avec une recherche et des filtres. Une carte touchée s'agrandit
+// depuis sa place, et y revient quand on la referme.
+const TC = { copier: null, obs: null, vis: null, liste: [] };
 const sansAccents = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 function texteCarte(c) {
   const l = [titreCarte(c), c.infos, c.petitePhrase, c.effet1, c.effet2, c.regle, c.titreRegle, c.devise, c.evolueDeNom];
@@ -1161,90 +1555,145 @@ function rendreToutes() {
 }
 function filtrer() {
   const q = sansAccents($('#tcRecherche').value.trim()), type = $('#tcType').value, th = $('#tcTheme').value, ra = $('#tcRarete').value, co = $('#tcCollection').value;
-  const mots = q ? q.split(/\s+/) : [];
-  const res = [];
+  ['#tcType', '#tcTheme', '#tcRarete', '#tcCollection'].forEach(s => $(s).classList.toggle('actif', !!$(s).value));
+  const mots = q ? q.split(/\s+/) : [], groupes = [];
+  let total = 0;
   ordreCollections().forEach(k => {
     if (co && co !== k) return;
-    const num = numerosDe(S.series[k]);
-    cartesDe(S.series[k]).forEach(c => {
+    const s = S.series[k], num = numerosDe(s), l = [];
+    cartesDe(s).forEach(c => {
       if (type && c.categorie !== type) return;
       if (th && !((c.categorie === 'moment' || c.categorie === 'theme') && c.theme === th)) return;
       if (ra === 'promo' ? !c.promo : (ra && c.rarete !== ra)) return;
       if (mots.length) { const t = texteCarte(c); if (!mots.every(m => t.includes(m))) return; }
-      res.push({ c, k, num: num[c.id] || '' });
+      l.push({ c, num: num[c.id] || '' });
     });
+    if (l.length) { groupes.push({ k, l }); total += l.length; }
   });
-  TC.liste = res.map(x => x.c.id);
-  $('#tcCompte').textContent = `${res.length} carte${res.length > 1 ? 's' : ''}`;
-  const g = $('#tcGrille');
+  TC.liste = groupes.flatMap(g => g.l.map(x => x.c.id));
+  $('#tcCompte').textContent = `${total} carte${total > 1 ? 's' : ''}`;
   if (TC.obs) TC.obs.disconnect();
-  g.innerHTML = res.length
-    ? res.map(({ c, k, num }) => `<button type="button" class="tc-carte" data-id="${c.id}"><span class="vsvg"></span><span class="tc-nom">${esc(titreCarte(c))}</span><span class="tc-meta">${esc(nomDe(S.series[k]))}${num ? ' · ' + esc(num.split(' · ').pop()) : ''}</span></button>`).join('')
-    : `<div class="vide" style="grid-column:1/-1;text-align:center;padding:40px">${toutesCartes().length ? 'Aucune carte ne correspond à ta recherche.' : 'Aucune carte pour l’instant.'}</div>`;
+  if (TC.vis) TC.vis.disconnect();
+  const meta = (c, num) => [num ? num.split(' · ').pop() : '', c.promo ? 'Promo' : (c.rarete && M.RAR[c.rarete] ? M.RAR[c.rarete].nom : '')].filter(Boolean).join(' · ');
+  $('#tcContenu').innerHTML = total ? groupes.map(({ k, l }) => {
+    const s = S.series[k], n = s.cartes.length;
+    return `<section class="tc-groupe"><h2>${svgSymbole(symboleDe(s), 24)}<span>${esc(nomDe(s))}</span><small>${l.length < n ? `${l.length} sur ${n} cartes` : `${n} carte${n > 1 ? 's' : ''}`} · ${esc(dateLisible(dateDe(s)))}</small></h2><div class="tc-grille">` +
+      l.map(({ c, num }) => `<div class="tc-carte" role="button" tabindex="0" data-id="${c.id}">${htmlCarte(c, '')}<div class="tc-nom">${esc(titreCarte(c))}</div><div class="tc-meta">${esc(meta(c, num))}</div></div>`).join('') + '</div></section>';
+  }).join('') : `<div class="tc-vide">${toutesCartes().length ? 'Aucune carte ne correspond à ta recherche.' : 'Aucune carte pour l’instant.'}</div>`;
+  // Les dessins arrivent quand les cartes approchent de l'écran ; seules les cartes visibles miroitent.
   TC.obs = new IntersectionObserver(entrees => entrees.forEach(en => {
     if (!en.isIntersecting) return;
     TC.obs.unobserve(en.target);
     const c = S.cartes[en.target.dataset.id];
-    if (c) svgVignette(c).then(svg => { const v = en.target.querySelector('.vsvg'); if (v) v.innerHTML = svg; });
-  }), { root: $('#vCartes'), rootMargin: '400px' });
-  g.querySelectorAll('.tc-carte').forEach(b => TC.obs.observe(b));
+    if (c) svgVignette(c).then(svg => { const v = en.target.querySelector('.c3-svg'); if (v) v.innerHTML = svg; });
+  }), { root: $('#vCartes'), rootMargin: '500px' });
+  TC.vis = new IntersectionObserver(entrees => entrees.forEach(en => { const c3 = en.target.querySelector('.c3'); if (c3) c3.classList.toggle('vivant', en.isIntersecting); }), { root: $('#vCartes') });
+  $$('#tcContenu .tc-carte').forEach(b => { TC.obs.observe(b); TC.vis.observe(b); });
 }
-['#tcRecherche', '#tcType', '#tcTheme', '#tcRarete', '#tcCollection'].forEach(s => $(s).addEventListener('input', filtrer));
-$('#tcGrille').addEventListener('click', e => {
+let filtreT = null;
+['#tcType', '#tcTheme', '#tcRarete', '#tcCollection'].forEach(s => $(s).addEventListener('input', filtrer));
+$('#tcRecherche').addEventListener('input', () => { clearTimeout(filtreT); filtreT = setTimeout(filtrer, 120); });
+const dansGrille = id => $(`#tcContenu .c3[data-id="${CSS.escape(id)}"]`);
+$('#tcContenu').addEventListener('click', e => {
   const b = e.target.closest('.tc-carte'); if (!b) return;
   if (TC.copier) {
     const k = TC.copier, id = copierCarte(b.dataset.id, k);
     if (id) { S.courant.serie = k; S.courant.carte = id; location.hash = '#/atelier/' + encodeURIComponent(k); toast(`Carte copiée dans « ${nomDe(S.series[k])} »`); }
     return;
   }
-  ouvrirLoupe(b.dataset.id, TC.liste);
+  ouvrirLoupe(b.dataset.id, TC.liste, b.querySelector('.c3'), { trouver: dansGrille });
 });
+brancherSurvol($('#tcContenu'), 14);
 $('#tcCopierAnnuler').addEventListener('click', () => { location.hash = TC.copier ? '#/atelier/' + encodeURIComponent(TC.copier) : '#/cartes'; });
 
 // ================= Loupe : une carte en grand =================
-const L = { liste: [], i: 0 };
-function ouvrirLoupe(id, liste) {
-  L.liste = liste && liste.includes(id) ? liste.slice() : [id]; L.i = L.liste.indexOf(id);
-  $('#loupe').hidden = false; document.body.classList.add('sans-defilement');
-  afficherLoupe();
+// La carte arrive depuis sa place (elle sort de sa pochette dans le classeur) et y retourne
+// quand on ferme. Elle garde le même relief et les mêmes brillances que partout.
+const L = { liste: [], i: 0, trouver: null, poche: false, jeton: 0 };
+const c3Loupe = () => { const l = $$('#lCarte .c3:not(.part)'); return l[l.length - 1] || null; };
+function marquerSortie(id) {
+  $$('.c3.sortie').forEach(x => x.classList.remove('sortie'));
+  const src = L.trouver && L.trouver(id); if (src) { relacher(src); src.classList.add('sortie'); }
 }
-function fermerLoupe() {
-  if ($('#loupe').hidden) return;
-  $('#loupe').hidden = true; $('#lCarte .l-svg').innerHTML = '';
-  if ($('#ouverture').hidden) document.body.classList.remove('sans-defilement');
-}
-async function afficherLoupe() {
-  const id = L.liste[L.i], c = S.cartes[id]; if (!c) { fermerLoupe(); return; }
-  const s = serieDe(id), lc = $('#lCarte');
-  lc.classList.toggle('rare', estRare(c) || !!c.promo); lc.style.transform = '';
-  lc.querySelector('.l-svg').innerHTML = '<div class="chargement"></div>';
-  const num = s ? (numerosDe(s)[id] || '') : '';
+function majInfoLoupe() {
+  const id = L.liste[L.i], c = S.cartes[id]; if (!c) return;
+  const s = serieDe(id), num = s ? (numerosDe(s)[id] || '') : '';
   $('#lInfo').innerHTML = `<b>${esc(titreCarte(c))}</b><span>${s ? svgSymbole(symboleDe(s), 15) + ' ' + esc(nomDe(s)) : ''}${num ? ' · ' + esc(num.split(' · ').pop()) : ''}</span>${L.liste.length > 1 ? `<span style="opacity:.7;font-size:12.5px">${L.i + 1} / ${L.liste.length}</span>` : ''}`;
   $('#lPrec').disabled = L.i <= 0; $('#lSuiv').disabled = L.i >= L.liste.length - 1;
-  const svg = await svgVignette(c);
-  if (L.liste[L.i] === id && !$('#loupe').hidden) lc.querySelector('.l-svg').innerHTML = svg;
 }
-function loupeAller(d) { const n = L.i + d; if (n < 0 || n >= L.liste.length) return; L.i = n; afficherLoupe(); }
+async function ouvrirLoupe(id, liste, srcEl, o) {
+  o = o || {};
+  const c = S.cartes[id]; if (!c) return;
+  L.liste = liste && liste.includes(id) ? liste.slice() : [id]; L.i = L.liste.indexOf(id);
+  L.trouver = o.trouver || null; L.poche = !!o.poche;
+  const j = ++L.jeton, lp = $('#loupe'), lc = $('#lCarte');
+  lc.innerHTML = htmlCarte(c, '', { vivant: true });
+  majInfoLoupe();
+  document.body.classList.add('sans-defilement');
+  montrerPlein(lp);
+  const copie = srcEl ? copieDessin(srcEl.querySelector('.c3-svg')) : '';
+  const svgP = svgVignette(c);
+  if (copie && visibleA(srcEl.getBoundingClientRect())) {
+    const petit = versRect(srcEl.getBoundingClientRect()), grand = versRect(lc.getBoundingClientRect());
+    lc.classList.add('cache');
+    marquerSortie(id);
+    const vol = await voler(copie, petit, grand, false, L.poche);
+    const svg = await svgP;
+    if (j === L.jeton) { lc.querySelector('.c3-svg').innerHTML = svg; lc.classList.remove('cache'); }
+    await apresRendu(); vol.remove();
+  } else {
+    marquerSortie(id);
+    const svg = await svgP;
+    if (j === L.jeton) lc.querySelector('.c3-svg').innerHTML = svg;
+  }
+}
+async function fermerLoupe(immediat) {
+  const lp = $('#loupe'); if (lp.hidden) return;
+  const j = ++L.jeton, lc = $('#lCarte'), c3 = c3Loupe();
+  const src = !immediat && L.trouver && L.trouver(L.liste[L.i]);
+  if (src && c3 && visibleA(src.getBoundingClientRect())) {
+    const copie = copieDessin(c3.querySelector('.c3-svg')), grand = versRect(lc.getBoundingClientRect()), petit = versRect(src.getBoundingClientRect());
+    lc.classList.add('cache');
+    const fondu = cacherPlein(lp);
+    const vol = await voler(copie, petit, grand, true, L.poche);
+    src.classList.remove('sortie');
+    await apresRendu(); vol.remove();
+    await fondu;
+  } else if (immediat) { lp.classList.remove('visible'); lp.hidden = true; }
+  else await cacherPlein(lp);
+  if (j !== L.jeton) return;
+  lp.hidden = true; lp.classList.remove('visible');
+  $$('.c3.sortie').forEach(x => x.classList.remove('sortie'));
+  lc.innerHTML = ''; lc.classList.remove('cache');
+  if ($('#ouverture').hidden) document.body.classList.remove('sans-defilement');
+}
+async function loupeAller(d) {
+  const n = L.i + d; if (n < 0 || n >= L.liste.length) return;
+  L.i = n;
+  const j = ++L.jeton, id = L.liste[n], c = S.cartes[id]; if (!c) return;
+  majInfoLoupe(); marquerSortie(id);
+  const svg = await svgVignette(c);
+  if (j !== L.jeton) return;
+  const lc = $('#lCarte'), ancien = c3Loupe();
+  lc.insertAdjacentHTML('beforeend', htmlCarte(c, svg, { vivant: true }));
+  const nouveau = c3Loupe();
+  if (ancien) { ancien.classList.add('part'); relacher(ancien); ancien.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-d * 70}px) rotate(${-d * 5}deg) scale(.94)`, opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' }).finished.then(() => ancien.remove(), () => ancien.remove()); }
+  nouveau.animate([{ transform: `translateX(${d * 70}px) rotate(${d * 5}deg) scale(.94)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
 $('#lPrec').addEventListener('click', () => loupeAller(-1));
 $('#lSuiv').addEventListener('click', () => loupeAller(1));
-$('#lFermer').addEventListener('click', fermerLoupe);
+$('#lFermer').addEventListener('click', () => fermerLoupe());
+$('#loupe').addEventListener('click', e => { if (e.target === $('#loupe') || e.target.classList.contains('l-zone')) fermerLoupe(); });
+brancherRelief($('#loupe'), c3Loupe, 18);
 (function () {
-  const lc = $('#lCarte');
-  lc.addEventListener('pointermove', e => {
-    if (e.pointerType !== 'mouse') return;
-    const r = lc.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    lc.style.transform = `perspective(1200px) rotateY(${((x - 0.5) * 14).toFixed(2)}deg) rotateX(${((0.5 - y) * 12).toFixed(2)}deg)`;
-    lc.querySelector('.holo').style.backgroundPosition = `${x * 100}% ${y * 100}%`;
-  });
-  lc.addEventListener('pointerleave', () => { lc.style.transform = ''; });
   let x0 = null;
   $('#loupe').addEventListener('pointerdown', e => { x0 = e.clientX; });
-  $('#loupe').addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 60 && e.pointerType !== 'mouse') loupeAller(dx < 0 ? 1 : -1); });
+  $('#loupe').addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 70 && e.pointerType !== 'mouse') loupeAller(dx < 0 ? 1 : -1); });
 })();
 $('#lModifier').addEventListener('click', () => {
   const id = L.liste[L.i], k = cleDe(id); if (!k) return;
   S.courant.serie = k; S.courant.carte = id; vue = 'recto';
-  fermerLoupe(); fermerOuverture(true);
+  fermerLoupe(true); fermerOuverture(true);
   if (location.hash === '#/atelier/' + encodeURIComponent(k)) route(); else location.hash = '#/atelier/' + encodeURIComponent(k);
 });
 $('#lCopier').addEventListener('click', () => ouvrirCopier(L.liste[L.i]));
@@ -1260,28 +1709,27 @@ $('#cpListe').addEventListener('click', e => {
   const b = e.target.closest('[data-k]'); if (!b) return;
   const k = b.dataset.k, id = copierCarte(cpId, k);
   $('#dlgCopier').close();
-  if (id) toast(`Carte copiée dans « ${nomDe(S.series[k])} »`, 'Ouvrir', () => { S.courant.serie = k; S.courant.carte = id; fermerLoupe(); location.hash = '#/atelier/' + encodeURIComponent(k); });
-  rendreVue();
+  if (id) toast(`Carte copiée dans « ${nomDe(S.series[k])} »`, 'Ouvrir', () => { S.courant.serie = k; S.courant.carte = id; fermerLoupe(true); location.hash = '#/atelier/' + encodeURIComponent(k); });
+  if (document.body.dataset.vue !== 'classeur' && document.body.dataset.vue !== 'cartes') rendreVue();
 });
 $('#cpAnnuler').addEventListener('click', () => $('#dlgCopier').close());
 
 // ---- Clavier ----
 document.addEventListener('keydown', e => {
-  if (document.querySelector('dialog[open]')) return;
+  if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
   if (!$('#loupe').hidden) {
     if (e.key === 'Escape') fermerLoupe(); else if (e.key === 'ArrowRight') loupeAller(1); else if (e.key === 'ArrowLeft') loupeAller(-1);
     return;
   }
   if (!$('#ouverture').hidden) {
     if (e.key === 'Escape') fermerOuverture();
-    else if ([' ', 'Enter', 'ArrowRight'].includes(e.key)) { e.preventDefault(); if (O.etat !== 'fini') avancer(); }
+    else if ([' ', 'Enter', 'ArrowRight'].includes(e.key) && !(e.target.closest && e.target.closest('#oActions'))) { e.preventDefault(); if (O.etat !== 'fini') avancer(); }
     return;
   }
   if (document.body.dataset.vue === 'classeur' && !/INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) {
     if (e.key === 'ArrowRight') tourner(1); else if (e.key === 'ArrowLeft') tourner(-1);
   }
 });
-
 // ================= Sauvegarde et réglages =================
 function majRappel() {
   const el = $('#rappel');
@@ -1303,6 +1751,7 @@ $('#rappel').addEventListener('click', ouvrirMenu);
 $('#mFermer').addEventListener('click', () => $('#dlgMenu').close());
 $('#mDecX').addEventListener('input', e => { S.reglages.decX = +e.target.value || 0; sauver(); });
 $('#mDecY').addEventListener('input', e => { S.reglages.decY = +e.target.value || 0; sauver(); });
+$('#mTest').addEventListener('click', () => { $('#dlgMenu').close(); imprimerTest(); });
 $('#mExporter').addEventListener('click', async () => {
   const btn = $('#mExporter'); btn.disabled = true;
   await chargerImages(toutesCartes());   // la sauvegarde contient toutes les images
@@ -1339,14 +1788,17 @@ $('#fichierAjout').addEventListener('change', e => {
       const E = { series: clone(d.series), cartes: d.cartes };
       migrer(E);
       const nouv = {}; Object.keys(E.cartes).forEach(id => { nouv[id] = uid(); });
-      let n = 0, premiere = null;
+      let n = 0, deja = 0, premiere = null;
       Object.keys(E.series).sort((a, b) => dateDe(E.series[a]).localeCompare(dateDe(E.series[b]))).forEach(k => {
         const src = E.series[k];
         let dk = src.type === 'mensuelle' ? collectionDuMois(src.annee, src.mois) : (S.series[k] ? k : null);
         if (!dk) { dk = src.type === 'mensuelle' ? nouvelleCle('mensuelle', src.annee, src.mois) : (k === 'themes' ? 'themes' : 'p' + uid()); S.series[dk] = Object.assign({}, src, { cartes: [] }); normaliserCollection(S.series[dk]); }
         const dest = S.series[dk];
+        // Une carte thème déjà présente dans la collection n'est pas ajoutée une deuxième fois.
+        const themes = new Set(cartesDe(dest).filter(c => c.categorie === 'theme').map(c => c.theme));
         src.cartes.forEach(old => {
           const c = E.cartes[old]; if (!c) return;
+          if (c.categorie === 'theme') { if (themes.has(c.theme)) { deja++; return; } themes.add(c.theme); }
           const id = nouv[old]; c.id = id; if (c.evolueDe && nouv[c.evolueDe]) c.evolueDe = nouv[c.evolueDe];
           completer(c); S.cartes[id] = c; dest.cartes.push(id); n++;
           if (!premiere) premiere = dk;
@@ -1354,7 +1806,7 @@ $('#fichierAjout').addEventListener('change', e => {
       });
       normaliserImages(false);
       sauver(); $('#dlgMenu').close(); rendreTout();
-      alert(n + (n > 1 ? ' cartes ajoutées.' : ' carte ajoutée.'));
+      alert((n ? n + (n > 1 ? ' cartes ajoutées.' : ' carte ajoutée.') : 'Aucune carte ajoutée.') + (deja ? ` ${deja} carte${deja > 1 ? 's' : ''} thème déjà présente${deja > 1 ? 's' : ''}.` : ''));
     } catch (err) { alert('Ce fichier ne contient pas de cartes Mémodex.'); }
     e.target.value = '';
   };
