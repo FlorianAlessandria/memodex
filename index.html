@@ -56,14 +56,11 @@ body[data-vue=atelier] #vAtelier{display:grid}
 @property --o{syntax:'<number>';inherits:true;initial-value:0}
 .c3{position:relative;display:block;aspect-ratio:504/704;perspective:1100px;transition:--mx .7s ease,--my .7s ease,--o .7s ease}
 .c3.actif{transition:--o .25s ease}
-.c3-in{position:absolute;inset:0;display:block;transform:rotateY(var(--rx,0deg)) rotateX(var(--ry,0deg)) scale(var(--sc,1));transition:transform .7s cubic-bezier(.2,.8,.2,1);isolation:isolate}
+.c3-in{position:absolute;inset:0;display:block;border-radius:6.35%/4.55%;transform:rotateY(var(--rx,0deg)) rotateX(var(--ry,0deg)) scale(var(--sc,1));transition:transform .7s cubic-bezier(.2,.8,.2,1);isolation:isolate}
 .c3.actif .c3-in{transition:transform .14s linear}
 .c3-svg{position:absolute;inset:0;display:block}
 .c3-svg svg{width:100%;height:100%;display:block}
 .c3-fx{position:absolute;inset:0;display:block;border-radius:6.35%/4.55%;pointer-events:none}
-/* reflet du carton glacé, sur toutes les cartes : un éclairage doux et un point de lumière */
-.c3-glare{background:radial-gradient(farthest-corner circle at var(--mx) var(--my),rgba(255,255,255,.7) 0%,rgba(255,255,255,.16) 30%,rgba(0,0,0,.32) 100%);mix-blend-mode:soft-light;opacity:var(--o)}
-.c3-glare::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(circle at var(--mx) var(--my),rgba(255,255,255,.34) 0,rgba(255,255,255,.09) 17%,transparent 33%)}
 /* brillances, seulement pour les cartes spéciales. Elles sont dans un cadre aux coins arrondis,
    un peu plus grandes que la carte : au repos, elles dérivent lentement (animation légère, gérée
    par la carte graphique) ; au survol, elles suivent le pointeur. */
@@ -83,8 +80,8 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3[data-r=secrete] .c3-foil{opacity:calc(.48 + var(--o) * .37)}
 /* promo : des reflets pastel */
 .c3[data-r=promo] .c3-foil{background-image:linear-gradient(125deg,#ff9ad8 0%,#9ae6ff 25%,#ffe58a 50%,#c6a8ff 75%,#ff9ad8 100%);background-size:200% 200%;mix-blend-mode:color;opacity:calc(.2 + var(--o) * .2)}
-/* paillettes (holo) et texture de la dorure (full art, secrète), plus visibles près de la lumière */
-.c3-pail{-webkit-mask-image:radial-gradient(circle at calc(var(--mx) / 1.5 + 16.7%) calc(var(--my) / 1.5 + 16.7%),#000 0,rgba(0,0,0,.12) 40%);mask-image:radial-gradient(circle at calc(var(--mx) / 1.5 + 16.7%) calc(var(--my) / 1.5 + 16.7%),#000 0,rgba(0,0,0,.12) 40%);opacity:calc(.4 + var(--o) * .6)}
+/* paillettes (holo) et texture de la dorure (full art, secrète) */
+.c3-pail{opacity:calc(.35 + var(--o) * .5)}
 .c3[data-r=holo] .c3-pail{background-image:radial-gradient(circle,#fff 0 1px,rgba(110,90,150,.3) 1.4px,transparent 2px),radial-gradient(circle,#fff 0 .7px,rgba(110,90,150,.25) 1.1px,transparent 1.6px),radial-gradient(circle,#fff6d8 0 1.1px,rgba(150,120,60,.3) 1.5px,transparent 2.1px);background-repeat:repeat;background-size:17px 21px,29px 23px,41px 47px;background-position:0 0,7px 11px,23px 5px}
 .c3[data-r=full-art] .c3-pail,.c3[data-r=secrete] .c3-pail{background-image:radial-gradient(circle,#fffbe8 0 .9px,transparent 1.6px),repeating-linear-gradient(45deg,rgba(255,255,255,0) 0 3px,rgba(255,244,205,.55) 3px 4px);background-repeat:repeat;background-size:23px 27px,auto;mix-blend-mode:overlay}
 /* étoiles qui scintillent : secrète, promo */
@@ -98,7 +95,9 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .eclat{position:fixed;z-index:40;border-radius:50%;pointer-events:none;box-shadow:0 0 6px rgba(255,240,200,.9)}
 .eclat.etoile{border-radius:0;box-shadow:none;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
 .vole{position:fixed;z-index:25;pointer-events:none;margin:0;transform-origin:0 0}
-.vole svg{width:100%;height:100%;display:block;filter:drop-shadow(0 14px 22px rgba(0,0,0,.4))}
+.vole svg{width:100%;height:100%;display:block}
+.vole.carte{border-radius:6.35%/4.55%;box-shadow:0 16px 34px rgba(0,0,0,.4)}
+.vole.booster::before{content:"";position:absolute;left:4%;right:4%;top:9%;bottom:4%;z-index:-1;border-radius:8px;box-shadow:0 22px 44px rgba(0,0,0,.5)}
 [role=button]:focus-visible,.etagere-booster:focus-visible{outline:3px solid #E8C46A;outline-offset:3px;border-radius:8px}
 
 /* ---------- Étagère : une armoire qui se remplit ---------- */
@@ -132,6 +131,14 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .plaque{justify-self:center;max-width:100%;height:17px;padding:0 9px;border-radius:3px;background:linear-gradient(#F7E3A6,#D1AA55 55%,#B88E3A);color:#3A2A10;font-size:10.5px;font-weight:900;line-height:17px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 1px 2px rgba(0,0,0,.45)}
 .armoire-socle{height:24px;margin:0 -8px;border-radius:0 0 7px 7px;background:linear-gradient(#80532B,#5B381C);box-shadow:inset 0 2px 0 rgba(255,228,185,.3)}
 
+/* boosters en préparation : celui de l'autre est gris et anonyme ; le sien porte un ruban et le bouton « Je l'ai offert » */
+.etagere-booster.mystere{cursor:default}
+.etagere-booster.mystere svg{filter:grayscale(1) brightness(.88) contrast(.85)}
+.emplacement:hover .etagere-booster.mystere{transform:translateY(-4px)}
+.ruban-prepa{position:absolute;left:50%;top:40%;transform:translateX(-50%) rotate(-7deg);padding:4px 10px 3px;background:#22305A;color:#F4DD98;border:1px solid rgba(244,221,152,.7);border-radius:4px;font-size:10.5px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;box-shadow:0 4px 10px rgba(0,0,0,.4);pointer-events:none}
+.emplacement .offert{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);z-index:3;border:none;border-radius:999px;padding:5px 12px;background:linear-gradient(#F7E3A6,#E8C46A);color:#22305A;font-weight:900;font-size:11.5px;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.45);transition:transform .2s,background .2s}
+.emplacement .offert:hover{background:#FFF0C2;transform:translateX(-50%) scale(1.05)}
+.plaque.prepa{background:linear-gradient(#E4E1DA,#B9B4A9 60%,#9F998D);color:#3A3630}
 /* ---------- Plein écran (booster, loupe) ---------- */
 .plein{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at 50% 42%,#34457C 0,#1B2650 55%,#0E1530 100%);color:#FFF3DA;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;opacity:0;transition:opacity .35s ease}
 .plein.visible{opacity:1}
@@ -145,47 +152,52 @@ body[data-vue=atelier] #vAtelier{display:grid}
 #oAide{font-weight:800;color:#C9D3F2;text-align:center;font-size:14px;min-height:38px}
 #oAide b{color:#F4DD98}
 #oActions,.l-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-#oScene{position:relative;width:100%;flex:1;min-height:0;display:grid;place-items:center;touch-action:none;--ph:min(58vh,116vw);--pw:calc(var(--ph) * 72 / 118);--ch:min(58vh,108vw);--cw:calc(var(--ch) * 504 / 704)}
+/* Taille : le booster entier tient à l'écran (calculée en JS : --ph) ; les cartes sont déjà
+   dedans, à leur taille finale (61 × 85 mm dans un paquet de 72 × 118 mm). */
+#oScene{position:relative;width:100%;flex:1;min-height:0;display:grid;place-items:center;touch-action:none;padding-top:50px;--ph:600px;--pw:calc(var(--ph) * 72 / 118);--cw:calc(var(--pw) * 61 / 72);--ch:calc(var(--cw) * 704 / 504)}
 #oScene>*{grid-area:1/1}
-/* le paquet */
 .o-stage{position:relative;width:var(--pw);height:var(--ph)}
+.o-stage.flotte{animation:flotte 3.6s ease-in-out infinite}
+.o-stage.prepare{opacity:.002}
+@keyframes flotte{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-5px) rotate(-.8deg)}50%{transform:translateY(-10px) rotate(0)}75%{transform:translateY(-5px) rotate(.8deg)}}
+/* le paquet : d'un seul morceau jusqu'à la déchirure */
 .o-paquet{position:absolute;inset:0;z-index:2;cursor:pointer}
-.o-paquet.flotte{animation:flotte 3.6s ease-in-out infinite}
-@keyframes flotte{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-6px) rotate(-1.2deg)}50%{transform:translateY(-12px) rotate(0)}75%{transform:translateY(-6px) rotate(1.2deg)}}
 .o-paquet.tremble{animation:frisson .07s linear infinite}
-@keyframes frisson{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-1.5px,1px) rotate(-.6deg)}50%{transform:translate(1.5px,-1px) rotate(.6deg)}75%{transform:translate(-1px,-1.5px) rotate(-.3deg)}100%{transform:translate(1px,1.5px) rotate(.3deg)}}
-.o-haut,.o-corps{position:absolute;left:0;right:0;filter:drop-shadow(0 18px 26px rgba(0,0,0,.5))}
-.o-haut{top:0;height:calc(100% * 14 / 118);z-index:3}
-.o-corps{bottom:0;height:calc(100% * 104 / 118);z-index:2}
-.o-haut svg,.o-corps svg{width:100%;height:100%;display:block}
-.o-ligne{position:absolute;left:0;right:0;top:calc(100% * 14 / 118 - 1.5px);height:3px;z-index:4;background:linear-gradient(90deg,transparent,#FFF6D6 18%,#FFFFFF 50%,#FFF6D6 82%,transparent);box-shadow:0 0 12px 3px rgba(255,236,170,.9);transform:scaleX(0);transform-origin:0 50%;opacity:0;pointer-events:none}
-.o-sortie{position:absolute;left:calc(var(--pw) * 5.5 / 72);width:calc(var(--pw) * 61 / 72);aspect-ratio:504/704;top:calc(var(--ph) * 20 / 118);z-index:1}
-.o-sortie svg{position:absolute;inset:0;width:100%;height:100%;display:block;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35))}
-.o-sortie svg:nth-child(2){transform:translate(2px,2px) rotate(.8deg)}
-.o-sortie svg:nth-child(3){transform:translate(4px,4px) rotate(1.6deg)}
-/* la table des cartes */
-.o-table{position:relative;width:var(--cw);height:var(--ch)}
-.o-rayons{position:absolute;left:50%;top:50%;width:250%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;opacity:0;z-index:0;background:repeating-conic-gradient(from 0deg,rgba(255,226,150,.5) 0deg 6deg,transparent 6deg 18deg);-webkit-mask:radial-gradient(circle,#000 8%,transparent 60%);mask:radial-gradient(circle,#000 8%,transparent 60%);transition:opacity .7s;animation:tourne 22s linear infinite}
+@keyframes frisson{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-1.5px,1px) rotate(-.5deg)}50%{transform:translate(1.5px,-1px) rotate(.5deg)}75%{transform:translate(-1px,-1.5px) rotate(-.3deg)}100%{transform:translate(1px,1.5px) rotate(.3deg)}}
+.o-bloc{position:absolute;inset:0;will-change:transform}
+.o-ombre{position:absolute;left:6%;right:6%;top:8%;bottom:2%;border-radius:12px;background:rgba(6,10,28,.6);filter:blur(20px);transform:translateY(18px)}
+.o-entier,.o-haut,.o-corps{position:absolute;left:0;right:0}
+.o-entier{top:0;bottom:0}
+.o-haut{top:0;height:calc(100% * 14 / 118);z-index:3;will-change:transform}
+.o-corps{bottom:0;height:calc(100% * 104 / 118)}
+.o-haut.attente,.o-corps.attente{opacity:.002}
+.o-entier svg,.o-haut svg,.o-corps svg{width:100%;height:100%;display:block}
+.o-ligne{position:absolute;left:0;right:0;top:calc(100% * 14 / 118 - 1.5px);height:3px;z-index:4;background:linear-gradient(90deg,transparent,#FFF6D6 18%,#FFFFFF 50%,#FFF6D6 82%,transparent);box-shadow:0 0 12px 3px rgba(255,236,170,.9);transform:scaleX(0);transform-origin:0 50%;opacity:0;pointer-events:none;will-change:transform}
+/* la table des cartes, à leur place dans le paquet */
+.o-table{position:absolute;left:calc(var(--pw) * 5.5 / 72);top:calc(var(--ph) * 20 / 118);width:var(--cw);height:var(--ch);z-index:1}
+.o-rayons{position:absolute;left:50%;top:50%;width:250%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;opacity:0;z-index:0;background:repeating-conic-gradient(from 0deg,rgba(255,226,150,.5) 0deg 6deg,transparent 6deg 18deg);-webkit-mask:radial-gradient(circle,#000 8%,transparent 60%);mask:radial-gradient(circle,#000 8%,transparent 60%);transition:opacity .7s;animation:tourne 22s linear infinite;will-change:transform,opacity}
 .o-rayons.on{opacity:1}
 .o-rayons.argent{background:repeating-conic-gradient(from 0deg,rgba(214,232,255,.45) 0deg 6deg,transparent 6deg 18deg)}
 .o-rayons.pastel{background:repeating-conic-gradient(from 0deg,rgba(255,190,235,.45) 0deg 6deg,rgba(190,225,255,.3) 6deg 9deg,transparent 9deg 18deg)}
 @keyframes tourne{to{rotate:360deg}}
-.o-carte{position:absolute;inset:0;z-index:calc(10 - var(--i));transform:translate(calc(var(--i) * 5px),calc(var(--i) * 5px)) rotate(calc(var(--i) * 1.3deg));transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.o-carte{position:absolute;inset:0;z-index:calc(10 - var(--i));transform:translate(calc(var(--i) * 4px),calc(var(--i) * 4px)) rotate(calc(var(--i) * 1.2deg));transition:transform .45s cubic-bezier(.2,.8,.2,1);will-change:transform}
 .o-carte .c3{position:absolute;inset:0}
 .o-carte .c3-in{transform-style:preserve-3d;isolation:auto}
-.o-flip{position:absolute;inset:0;display:block;transform-style:preserve-3d}
-.face{position:absolute;inset:0;display:block;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:6.35%/4.55%;isolation:isolate}
-.face>.c3-svg{filter:drop-shadow(0 16px 24px rgba(0,0,0,.5));transition:filter .4s}
+.o-flip{position:absolute;inset:0;display:block;transform-style:preserve-3d;will-change:transform}
+.face{position:absolute;inset:0;display:block;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:6.35%/4.55%;isolation:isolate;box-shadow:0 14px 28px rgba(0,0,0,.42)}
 .face.recto{transform:rotateY(180deg)}
 .o-carte.retournee .o-flip{transform:rotateY(180deg)}
 .o-carte.tremble .c3{animation:tremble .08s linear infinite}
 @keyframes tremble{0%{translate:0 0}25%{translate:-2px 1px}50%{translate:2px -1px}75%{translate:-1px -2px}100%{translate:1px 2px}}
-.o-carte.dore .face.dos>.c3-svg{filter:drop-shadow(0 0 22px rgba(255,210,110,.95)) drop-shadow(0 0 54px rgba(255,190,80,.6))}
-.o-carte.lueur .face.dos>.c3-svg{filter:drop-shadow(0 0 18px rgba(190,220,255,.8)) drop-shadow(0 16px 24px rgba(0,0,0,.5))}
-.o-carte.brille[data-r=rare] .face.recto>.c3-svg{filter:drop-shadow(0 0 16px rgba(220,236,255,.75)) drop-shadow(0 14px 22px rgba(0,0,0,.5))}
-.o-carte.brille[data-r=holo] .face.recto>.c3-svg{filter:drop-shadow(0 0 18px rgba(140,220,255,.85)) drop-shadow(0 0 42px rgba(255,120,200,.5))}
-.o-carte.brille[data-r=full-art] .face.recto>.c3-svg,.o-carte.brille[data-r=secrete] .face.recto>.c3-svg{filter:drop-shadow(0 0 22px rgba(255,214,120,.95)) drop-shadow(0 0 56px rgba(255,190,80,.55))}
-.o-carte.brille[data-r=promo] .face.recto>.c3-svg{filter:drop-shadow(0 0 20px rgba(214,150,255,.9)) drop-shadow(0 0 46px rgba(255,170,230,.45))}
+/* lueurs : préparées une fois, on ne fait varier que leur opacité */
+.o-lueur{position:absolute;inset:0;border-radius:6.35%/4.55%;opacity:0;transition:opacity .45s ease;will-change:opacity;pointer-events:none}
+.o-carte[data-r=rare] .o-lueur{box-shadow:0 0 26px 6px rgba(225,238,255,.75)}
+.o-carte[data-r=holo] .o-lueur{box-shadow:0 0 28px 8px rgba(140,220,255,.8),0 0 72px 26px rgba(255,120,200,.42)}
+.o-carte[data-r=full-art] .o-lueur,.o-carte[data-r=secrete] .o-lueur{box-shadow:0 0 30px 10px rgba(255,214,120,.9),0 0 84px 30px rgba(255,190,80,.5)}
+.o-carte[data-r=promo] .o-lueur{box-shadow:0 0 28px 8px rgba(214,150,255,.85),0 0 72px 26px rgba(255,170,230,.45)}
+.o-carte.brille .o-lueur,.o-carte.dore .o-lueur{opacity:1}
+.o-carte.lueur .o-lueur{opacity:.6}
+.o-carte.retourne .o-lueur{opacity:0;transition-duration:.15s}
 .chargement{position:absolute;inset:0;border-radius:6.35%/4.55%;background:linear-gradient(110deg,#2E3D6E 30%,#3E4F86 50%,#2E3D6E 70%);background-size:220% 100%;animation:charge 1.2s linear infinite}
 @keyframes charge{to{background-position:-220% 0}}
 .o-label{position:absolute;left:50%;bottom:calc(100% + 16px);transform:translateX(-50%) scale(.6);opacity:0;white-space:nowrap;padding:6px 16px;border-radius:999px;font-family:Fredoka,sans-serif;font-weight:600;font-size:17px;letter-spacing:.03em;background:rgba(255,255,255,.12);color:#FFF3DA;border:1px solid rgba(255,255,255,.25);transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .3s;z-index:20;pointer-events:none}
@@ -194,15 +206,15 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .o-label[data-r=full-art],.o-label[data-r=secrete]{background:linear-gradient(#FFF0B8,#E8C46A 60%,#C9A24C);color:#3A2A00;border:none;box-shadow:0 0 24px rgba(255,214,120,.7)}
 .o-label[data-r=secrete]{font-size:21px;padding:8px 22px}
 .o-label[data-r=promo]{background:linear-gradient(90deg,#d79bff,#ff9bd6);color:#2A1640;border:none}
-.o-flash{position:fixed;inset:0;background:radial-gradient(circle,#FFFDF0,rgba(255,240,190,.6) 40%,transparent 75%);pointer-events:none;z-index:30;opacity:0}
-.o-recap{width:100%;max-height:100%;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px;padding:72px 24px 12px;align-content:center;justify-content:center}
+.o-flash{position:fixed;inset:0;background:radial-gradient(circle,#FFFDF0,rgba(255,240,190,.6) 40%,transparent 75%);pointer-events:none;z-index:30;opacity:0;will-change:opacity}
+.o-recap{width:100%;max-height:100%;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px;padding:22px 24px 12px;align-content:center;justify-content:center}
 .o-recap .c3{cursor:pointer}
-.o-recap .c3-svg svg{filter:drop-shadow(0 10px 16px rgba(0,0,0,.45))}
+.o-recap .c3-in{box-shadow:0 10px 22px rgba(0,0,0,.42)}
 /* ---------- Loupe ---------- */
 #loupe .l-zone{position:relative;display:flex;align-items:center;justify-content:center;gap:16px;width:100%;flex:1;min-height:0;padding:58px 10px 0}
 .l-carte{height:min(72vh,128vw);aspect-ratio:504/704;position:relative;touch-action:none}
 .l-carte .c3{position:absolute;inset:0}
-.l-carte .c3-svg svg{filter:drop-shadow(0 18px 30px rgba(0,0,0,.55))}
+.l-carte .c3-in{box-shadow:0 18px 40px rgba(0,0,0,.5)}
 .l-carte.cache{visibility:hidden}
 .l-nav{flex:none;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#FFF3DA;font-size:22px;line-height:1;z-index:2}
 .l-nav:disabled{opacity:.25;cursor:default}
@@ -231,12 +243,17 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .cl-anneaux{position:relative;flex:none;width:var(--rw);display:flex;flex-direction:column;justify-content:space-around;align-items:center;padding:14% 0;z-index:3;pointer-events:none}
 .cl-anneaux span{width:calc(var(--rw) + var(--pw) * .07);height:calc(var(--pw) * .042);border-radius:999px;background:linear-gradient(#FFFFFF,#C7CCD6 30%,#8D94A1 60%,#E3E6EC 85%,#A9AFBA);box-shadow:0 3px 5px rgba(0,0,0,.45),inset 0 -1px 0 rgba(0,0,0,.25)}
 .cl-double.une .cl-anneaux span{width:calc(var(--rw) + var(--pw) * .05);translate:calc(var(--pw) * .015) 0}
-.pochettes{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:calc(var(--pw) * .03);height:100%}
-.pochette{position:relative;min-width:0;min-height:0;border-radius:4px;background:#EFE9DB;box-shadow:inset 0 0 0 1px rgba(150,130,95,.22);display:grid;place-items:center;padding:4%}
-.pochette .c3{height:100%;max-width:100%;cursor:pointer}
-.pochette .c3-svg svg{filter:drop-shadow(0 2px 3px rgba(0,0,0,.22))}
-.pochette .c3.sortie{visibility:hidden}
-.pochette::after{content:"";position:absolute;inset:0;border-radius:4px;pointer-events:none;background:linear-gradient(160deg,rgba(255,255,255,.2) 0,rgba(255,255,255,.05) 18%,rgba(255,255,255,0) 34%);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 0 0 1px rgba(255,255,255,.28)}
+/* Une page de classeur : une feuille de plastique soudée en 9 poches ouvertes en haut.
+   Les cartes sont derrière le plastique ; au survol, la carte remonte un peu hors de sa poche. */
+.poches{position:relative;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:calc(var(--pw) * .026);height:100%;padding:calc(var(--pw) * .016);border-radius:5px;background:linear-gradient(135deg,rgba(255,255,255,.62),rgba(255,255,255,.34) 60%,rgba(255,255,255,.5));box-shadow:inset 0 0 0 1px rgba(160,145,115,.32),inset 0 1px 0 rgba(255,255,255,.9),0 1px 3px rgba(60,40,10,.08)}
+.poche{position:relative;min-width:0;min-height:0;border-radius:2px;background:#ECE5D6;box-shadow:0 0 0 1px rgba(255,255,255,.85),0 0 0 2px rgba(150,132,100,.22),inset 0 1px 3px rgba(90,70,40,.12)}
+.poche>.c3{position:absolute;inset:0;margin:auto;height:94%;width:auto;cursor:pointer;transition:transform .38s cubic-bezier(.2,.8,.2,1)}
+.poche>.c3 .c3-in{box-shadow:0 1px 3px rgba(40,30,10,.2)}
+.poche>.c3.sortie{visibility:hidden}
+@media (hover:hover){.poche:hover>.c3:not(.sortie){transform:translateY(-8%)}}
+/* le plastique, par-dessus la carte (sauf la fente du haut) */
+.plastique{position:absolute;left:0;right:0;bottom:0;top:3.6%;pointer-events:none;border-radius:0 0 2px 2px;background:linear-gradient(160deg,rgba(255,255,255,.3) 0%,rgba(255,255,255,.1) 17%,rgba(255,255,255,0) 34%,rgba(255,255,255,0) 70%,rgba(255,255,255,.09) 100%),linear-gradient(rgba(236,242,250,.08),rgba(236,242,250,.08));box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.plastique::before{content:"";position:absolute;left:2%;right:2%;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,rgba(140,120,90,0),rgba(140,120,90,.4) 10%,rgba(140,120,90,.4) 90%,rgba(140,120,90,0));box-shadow:0 1px 0 rgba(255,255,255,.85)}
 .cl-num{position:absolute;bottom:calc(var(--pw) * .022);left:0;right:0;text-align:center;font-size:calc(var(--pw) * .024 + 3px);font-weight:800;color:#B2A27F}
 .cl-page.garde{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--pw) * .02);text-align:center}
 .cl-page.garde.droite{background:linear-gradient(90deg,rgba(60,40,10,.15),transparent 8%),radial-gradient(circle at 50% 38%,#FFFDF7,#F3EBDA)}
@@ -269,7 +286,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .tc-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:28px 24px}
 .tc-carte{display:flex;flex-direction:column;gap:7px;min-width:0;cursor:pointer;border-radius:12px}
 .tc-carte .c3-svg:empty{border-radius:6.35%/4.55%;background:#E8DECB}
-.tc-carte .c3-svg svg{filter:drop-shadow(0 8px 14px rgba(40,30,10,.25))}
+.tc-carte .c3-in{box-shadow:0 8px 18px rgba(40,30,10,.24)}
 .tc-nom{font-weight:900;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
 .tc-meta{font-size:12px;color:var(--doux);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px;margin-top:-5px}
 .tc-vide{text-align:center;padding:60px 20px;color:var(--doux);font-weight:700}
@@ -323,7 +340,7 @@ a.btn{text-decoration:none;display:inline-block}
 #scene:not(.grille) .grilleAide{display:none}
 #grille{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;width:min(100%,900px);align-content:start}
 .vignette{padding:6px;border-radius:16px;display:flex;flex-direction:column;gap:5px;align-items:stretch;outline:3px solid transparent}
-.vignette .c3-svg svg{filter:drop-shadow(0 4px 9px rgba(40,30,10,.22))}
+.vignette .c3-in{box-shadow:0 4px 10px rgba(40,30,10,.22)}
 .vignette .vnum{font-size:12px;font-weight:800;color:var(--doux)}
 .vignette.actif{outline-color:var(--nuit);background:#FFF6DF}
 .vignette.alerte .vnum{color:var(--err)}
@@ -367,10 +384,22 @@ dialog .actions .spacer{flex:1}
 .dc-num{flex:none;width:23px;height:23px;border-radius:50%;background:var(--nuit);color:#F4DD98;display:grid;place-items:center;font-size:12.5px}
 .dc-bloc{border:1px solid var(--ligne);border-radius:14px;padding:12px 12px 10px;background:#fff;margin-bottom:14px;transition:box-shadow .25s,border-color .25s}
 .dc-bloc.actif{border-color:var(--or);box-shadow:0 0 0 3px rgba(232,196,106,.28)}
-.auto{font-size:10.5px;font-weight:900;letter-spacing:.03em;color:#4F7A4B;background:#E3EFDF;border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:1px}
+.champ-tete{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.champ-tete>span{font-size:12px;font-weight:800;color:var(--doux)}
+.auto-case{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--nuit);cursor:pointer}
+.auto-case input{margin:0;width:15px;height:15px;accent-color:#22305A}
+.champ input:disabled{background:#F3F0E9;color:#7A6E5A;border-style:dashed}
+.dc-centres{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.dc-centre{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 16px 8px;border:2px solid transparent;border-radius:12px;background:#fff;box-shadow:0 0 0 1px var(--ligne);font-weight:800;font-size:12.5px;color:var(--doux)}
+.dc-centre.on{border-color:var(--nuit);background:#FFF6DF;color:var(--nuit)}
+.dc-sceau{width:56px;height:56px;border-radius:50%;background:#22305A;box-shadow:0 0 0 4px #D9B864,0 0 0 5px #F4DD98,0 3px 8px rgba(0,0,0,.3);display:grid;place-items:center;overflow:hidden;color:#F4DD98;font-size:26px;font-weight:600;line-height:1}
+.dc-sceau img{width:100%;height:100%;object-fit:cover}
+.dc-sceau svg{width:34px;height:34px}
+.dc-secret{margin-top:2px;padding:9px 12px;border-radius:12px;background:#EEF1F8;color:#2E3D6E;font-size:12.5px;font-weight:700;line-height:1.4}
+.tag-prepa{font-family:Nunito,sans-serif;font-size:11.5px;font-weight:900;color:#5B5346;background:#E9E4D8;border-radius:999px;padding:3px 10px;letter-spacing:.02em}
 .dc-choix{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .dc-choix .seg button{display:inline-flex;align-items:center;gap:6px}
-.dc-vignette{width:34px;height:34px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #E8C46A}
+
 .symboles{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:5px;padding:3px}
 .symboles button{border:2px solid transparent;border-radius:10px;background:#fff;aspect-ratio:1;display:grid;place-items:center;padding:3px;box-shadow:0 0 0 1px var(--ligne)}
 .symboles button svg{width:28px;height:28px}
@@ -552,7 +581,7 @@ dialog .actions .spacer{flex:1}
       <div id="dcMensuelle">
         <div class="dc-bloc">
           <div class="ligne"><label class="champ"><span>Mois</span><select id="dcMois"></select></label><label class="champ"><span>Année</span><input type="number" id="dcAnnee" min="2000" max="2100"></label></div>
-          <label class="champ"><span>Date de création <span class="auto" id="dcDateMAuto">le 1er du mois</span></span><input type="date" id="dcDateM"></label>
+          <div class="champ"><div class="champ-tete"><span>Date de création</span><label class="auto-case"><input type="checkbox" id="dcDateMAuto"> Le 1er du mois</label></div><input type="date" id="dcDateM" aria-label="Date de création"></div>
         </div>
         <div class="petit">Le nom, le symbole du mois, la numérotation (par exemple « DÉC. 2026 · 001/009 ») et le booster se font tout seuls.</div>
       </div>
@@ -564,14 +593,16 @@ dialog .actions .spacer{flex:1}
         <div class="dc-etape"><span class="dc-num">2</span>Sur les cartes</div>
         <div class="dc-bloc" data-zone="cartes">
           <div class="champ"><span>Symbole, en bas de chaque carte</span><div class="symboles" id="dcSymboles"></div><input type="file" id="dcSymFichier" accept="image/*" hidden></div>
-          <label class="champ"><span>Mot devant les numéros <span class="auto" id="dcPrefixeAuto">suit le nom</span></span><input type="text" id="dcPrefixe" maxlength="16"></label>
+          <div class="champ"><div class="champ-tete"><span>Mot devant les numéros</span><label class="auto-case"><input type="checkbox" id="dcPrefixeAuto"> Comme le nom</label></div><input type="text" id="dcPrefixe" maxlength="16" aria-label="Mot devant les numéros"></div>
         </div>
         <div class="dc-etape"><span class="dc-num">3</span>Sur le booster</div>
         <div class="dc-bloc" data-zone="booster">
-          <div class="champ"><span>Image au centre</span><div class="dc-choix"><div class="seg" id="dcCentre"><button type="button" data-centre="symbole">Le symbole</button><button type="button" data-centre="image">Une image</button></div><button class="lien" type="button" id="dcImgBtn" hidden>Changer l’image…</button></div><input type="file" id="dcImgFichier" accept="image/*" hidden></div>
-          <div class="ligne"><label class="champ"><span>Titre <span class="auto" id="dcTitreAuto">le nom</span></span><input type="text" id="dcTitreB" maxlength="22"></label><label class="champ"><span>Sous-titre <span class="auto" id="dcSousAuto">mois et année</span></span><input type="text" id="dcSous" maxlength="26"></label></div>
+          <div class="champ"><span>Au centre du booster</span><div class="dc-centres" id="dcCentre"><button type="button" class="dc-centre" data-centre="symbole"><span class="dc-sceau" id="dcSceauSym"></span>Le symbole</button><button type="button" class="dc-centre" data-centre="image"><span class="dc-sceau" id="dcSceauImg">+</span>Une photo</button><button class="lien" type="button" id="dcImgBtn" hidden>Changer la photo…</button></div><input type="file" id="dcImgFichier" accept="image/*" hidden></div>
+          <div class="champ"><div class="champ-tete"><span>Titre</span><label class="auto-case"><input type="checkbox" id="dcTitreAuto"> Comme le nom</label></div><input type="text" id="dcTitreB" maxlength="22" aria-label="Titre du booster"></div>
+          <div class="champ"><div class="champ-tete"><span>Sous-titre</span><label class="auto-case"><input type="checkbox" id="dcSousAuto"> Mois et année</label></div><input type="text" id="dcSous" maxlength="26" aria-label="Sous-titre du booster"></div>
         </div>
       </div>
+      <div class="dc-secret" id="dcSecret" hidden>🔒 Cette collection restera en préparation : l’autre ne verra qu’un booster gris, sans rien dessus, jusqu’à ce que tu indiques sur l’étagère que tu l’as offerte.</div>
       <div id="dcErreur"></div>
     </div>
     <div class="dc-apercu" id="dcApercu">
@@ -583,6 +614,13 @@ dialog .actions .spacer{flex:1}
     </div>
   </div>
   <div class="actions"><button class="btn danger" type="button" id="dcSupprimer">Supprimer la collection</button><span class="spacer"></span><button class="btn" type="button" id="dcAnnuler">Annuler</button><button class="btn primaire" type="button" id="dcValider">Créer la collection</button></div>
+</dialog>
+
+<dialog id="dlgOffrir">
+  <h3 id="ofTitre">Tu as offert ce booster ?</h3>
+  <div class="petit" style="font-size:13px">Le booster et toutes ses cartes deviendront visibles pour vous deux : sur l’étagère, dans le classeur et dans « Toutes les cartes ». <b>On ne peut pas revenir en arrière.</b></div>
+  <div class="opts"><label class="check"><input type="checkbox" id="ofOui"> Oui, je l’ai offert pour de vrai</label></div>
+  <div class="actions"><button class="btn" type="button" id="ofAnnuler">Pas encore</button><button class="btn primaire" type="button" id="ofValider" disabled>Valider</button></div>
 </dialog>
 
 <dialog id="dlgCopier">
