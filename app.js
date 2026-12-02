@@ -469,14 +469,19 @@ function rendreApercu() {
   majFx(ap, vue === 'recto' ? rareteFx(card) : '');
   const w = vue === 'recto' ? r.warn : [];
   $('#avert').textContent = w.length ? 'Texte trop long : ' + [...new Set(w)].map(k => LIBELLES[k] || k).join(', ') + '. Raccourcis-le, il est déjà à la taille minimale.' : '';
+  ap.classList.toggle('alerte', w.length > 0);
   $$('#form .champ').forEach(el => el.classList.toggle('trop', w.includes(el.dataset.warn)));
-  $('#aideImage').textContent = card && card.image && card.image.data && fenetreImage() ? 'Glisse l’image pour la déplacer, molette pour zoomer.' : '';
+  // la fenêtre de l'image, qu'on déplace au doigt ou à la souris
+  const f = fenetreImage(), avecImage = !!(card && card.image && card.image.data && f), zi = $('#zoneImage');
+  zi.hidden = !avecImage;
+  if (avecImage) { const b = fp ? 24 : 0, W = 504 + 2 * b, H = 704 + 2 * b; Object.assign(zi.style, { left: (f.x + b) / W * 100 + '%', top: (f.y + b) / H * 100 + '%', width: f.w / W * 100 + '%', height: f.h / H * 100 + '%' }); }
+  $('#aideImage').textContent = avecImage ? (matchMedia('(pointer: coarse)').matches ? 'Glisse l’image du doigt pour la déplacer, pince pour zoomer.' : 'Glisse l’image pour la déplacer, molette pour zoomer.') : '';
 }
 let rafPending = false;
 function majApercu() {
   if (rafPending || !atelierVisible() || !serieCourante()) return;
   rafPending = true;
-  requestAnimationFrame(() => { rafPending = false; if (!serieCourante()) return; if (mode === 'toutes') rendreGrille(); else rendreApercu(); rendreListe(); });
+  requestAnimationFrame(() => { rafPending = false; if (!serieCourante()) return; if (mode === 'toutes') rendreGrille(); else rendreApercu(); rendreListe(); majOnglets(); });
 }
 
 // ---- Vue « Toutes les cartes » de l'atelier : une grille de 3 colonnes, comme la planche A4 ----
@@ -519,32 +524,56 @@ $('#mToutes').addEventListener('click', () => { mode = 'toutes'; majMode(); majA
 $('#grille').addEventListener('click', e => { const b = e.target.closest('.vignette'); if (!b) return; S.courant.carte = b.dataset.id; rendreForm(); majApercu(); sauver(); });
 $('#grille').addEventListener('dblclick', e => { const b = e.target.closest('.vignette'); if (!b) return; S.courant.carte = b.dataset.id; mode = 'une'; vue = 'recto'; majMode(); majVue(); rendreForm(); majApercu(); });
 
-// Glisser / zoomer l'image dans l'aperçu
+// Glisser / zoomer l'image dans l'aperçu : à la souris (glisser, molette) ou au doigt
+// (glisser, pincer à deux doigts).
 (function () {
   const ap = $('#apercu');
-  let drag = null;
-  const pt = e => { const svg = ap.querySelector('svg'); if (!svg) return null; const m = svg.getScreenCTM(); if (!m) return null; const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(m.inverse()); };
+  const doigts = new Map();
+  let drag = null, pince = null;
+  const pt = e => { const svg = ap.querySelector('#zoneSvg svg'); if (!svg) return null; const m = svg.getScreenCTM(); if (!m) return null; const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(m.inverse()); };
   const dans = (q, f) => q && f && q.x >= f.x && q.x <= f.x + f.w && q.y >= f.y && q.y <= f.y + f.h;
   const active = () => { const c = carteCourante(); return c && c.image && c.image.data && fenetreImage() ? c : null; };
+  const reduit = () => ap.classList.contains('mini') || ap.classList.contains('grand');
+  const depart = (card, q) => ({ q, ox: card.image.ox || 0, oy: card.image.oy || 0, f: fenetreImage() });
   ap.addEventListener('pointerdown', e => {
+    if (reduit()) return;
     const card = active(); if (!card) return;
-    const f = fenetreImage(), q = pt(e);
-    if (!dans(q, f)) return;
-    drag = { q, ox: card.image.ox || 0, oy: card.image.oy || 0, f }; glisseImage = true; relacher(ap);
-    ap.setPointerCapture(e.pointerId); ap.style.cursor = 'grabbing'; e.preventDefault();
+    const q = pt(e);
+    if (!doigts.size && !dans(q, fenetreImage())) return;
+    if (doigts.size >= 2) return;
+    doigts.set(e.pointerId, q);
+    try { ap.setPointerCapture(e.pointerId); } catch (err) { /* rien */ }
+    e.preventDefault();
+    glisseImage = true; relacher(ap);
+    if (doigts.size === 1) { drag = depart(card, q); pince = null; ap.style.cursor = 'grabbing'; }
+    else { const [a, b] = [...doigts.values()]; pince = Object.assign(depart(card, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: card.image.zoom || 1 }); drag = null; }
   });
   ap.addEventListener('pointermove', e => {
     const card = active();
-    if (!drag) { ap.style.cursor = card && dans(pt(e), fenetreImage()) ? 'grab' : ''; return; }
-    if (!card) return;
-    const q = pt(e);
-    card.image.ox = drag.ox + (q.x - drag.q.x) / drag.f.w;
-    card.image.oy = drag.oy + (q.y - drag.q.y) / drag.f.h;
+    if (!doigts.has(e.pointerId)) { if (e.pointerType === 'mouse' && !reduit()) ap.style.cursor = card && dans(pt(e), fenetreImage()) ? 'grab' : ''; return; }
+    const q = pt(e); if (!card || !q) return;
+    doigts.set(e.pointerId, q);
+    if (pince && doigts.size >= 2) {
+      const [a, b] = [...doigts.values()], d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      card.image.zoom = Math.min(6, Math.max(1, pince.z * d / pince.d));
+      card.image.ox = pince.ox + ((a.x + b.x) / 2 - pince.q.x) / pince.f.w;
+      card.image.oy = pince.oy + ((a.y + b.y) / 2 - pince.q.y) / pince.f.h;
+      const z = $('#zoomImage'); if (z) z.value = card.image.zoom;
+    } else if (drag) {
+      card.image.ox = drag.ox + (q.x - drag.q.x) / drag.f.w;
+      card.image.oy = drag.oy + (q.y - drag.q.y) / drag.f.h;
+    } else return;
     majApercu();
   });
-  const fin = () => { if (drag) { drag = null; glisseImage = false; ap.style.cursor = ''; sauver(); } };
+  const fin = e => {
+    if (!doigts.delete(e.pointerId)) return;
+    const card = active();
+    if (doigts.size === 1 && card) { pince = null; drag = depart(card, [...doigts.values()][0]); return; }
+    if (!doigts.size) { drag = null; pince = null; glisseImage = false; ap.style.cursor = ''; sauver(); }
+  };
   ap.addEventListener('pointerup', fin); ap.addEventListener('pointercancel', fin);
   ap.addEventListener('wheel', e => {
+    if (reduit()) return;
     const card = active(); if (!card || !dans(pt(e), fenetreImage())) return;
     e.preventDefault();
     card.image.zoom = Math.min(6, Math.max(1, (card.image.zoom || 1) * (e.deltaY < 0 ? 1.06 : 1 / 1.06)));
@@ -622,7 +651,7 @@ $('#cartes').addEventListener('click', e => {
   if (act === 'haut' && i > 0) { serie.cartes.splice(i, 1); serie.cartes.splice(i - 1, 0, id); }
   else if (act === 'bas' && i < serie.cartes.length - 1) { serie.cartes.splice(i, 1); serie.cartes.splice(i + 1, 0, id); }
   else if (act === 'dupl') { dupliquer(id); majSousBarre(); rendreForm(); }
-  else if (!act) { S.courant.carte = id; vue = 'recto'; majVue(); rendreForm(); }
+  else if (!act) { S.courant.carte = id; vue = 'recto'; majVue(); rendreForm(); if (estMobile()) ongletAtelier('carte'); }
   majApercu(); sauver();
 });
 // Glisser-déposer pour réordonner
@@ -645,6 +674,7 @@ $('#btnAjouter').addEventListener('click', () => {
   const c = nouvelleCarte($('#selNouvelle').value);
   S.cartes[c.id] = c; serie.cartes.push(c.id); S.courant.carte = c.id; vue = 'recto'; majVue();
   majSousBarre(); rendreForm(); majApercu(); sauver();
+  if (estMobile()) ongletAtelier('carte');
 });
 $('#btnThemes').addEventListener('click', () => {
   const serie = serieCourante(); if (!serie) return;
@@ -689,7 +719,7 @@ function blocImage() {
   const card = carteCourante();
   const img = card.image;
   const filtres = [['', 'Aucun']].concat(Object.keys(M.FILTRES).map(k => [k, M.FILTRES[k].nom]));
-  return `<fieldset><legend>Image</legend><div class="champ"><span>Photo, dessin ou capture (JPEG ou PNG)</span><input type="file" id="fichierImage" accept="image/*"></div>${caseAgrandir(card, 'l’image')}${img ? `<div class="ligne"><div class="champ"><span>Zoom</span><input type="range" id="zoomImage" min="1" max="6" step="0.01" value="${img.zoom || 1}"></div>${champ('Filtre', 'image.filtre', { type: 'select', options: filtres })}</div><div class="ligne"><button type="button" class="btn" id="recentrer">Recentrer</button><button type="button" class="btn" id="retirerImage">Retirer l’image</button></div>` : '<div class="petit">Sans image, un emplacement vide s’affiche.</div>'}</fieldset>`;
+  return `<fieldset><legend>Image</legend><div class="champ"><span>Photo, dessin ou capture (JPEG ou PNG)</span><label class="btn fichier"><input type="file" id="fichierImage" accept="image/*">${img ? 'Changer l’image…' : 'Choisir une image…'}</label></div>${caseAgrandir(card, 'l’image')}${img ? `<div class="ligne"><div class="champ"><span>Zoom</span><input type="range" id="zoomImage" min="1" max="6" step="0.01" value="${img.zoom || 1}"></div>${champ('Filtre', 'image.filtre', { type: 'select', options: filtres })}</div><div class="ligne"><button type="button" class="btn" id="recentrer">Recentrer</button><button type="button" class="btn" id="retirerImage">Retirer l’image</button></div>` : '<div class="petit">Sans image, un emplacement vide s’affiche.</div>'}</fieldset>`;
 }
 function rendreForm() {
   const card = carteCourante(); const el = $('#form');
@@ -795,7 +825,51 @@ $('#chkBrillance').addEventListener('change', majApercu);
 $('#apercu').addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; if (glisseImage) { relacher($('#apercu')); return; } versPointeur($('#apercu'), e, 7); });
 $('#apercu').addEventListener('pointerleave', () => relacher($('#apercu')));
 brancherSurvol($('#grille'), 9);
-function rendreAtelier() { if (!serieCourante()) return; majSousBarre(); rendreForm(); majVue(); majMode(); majApercu(); }
+function rendreAtelier() { if (!serieCourante()) return; if (estMobile() && mode !== 'une') mode = 'une'; majSousBarre(); rendreForm(); majVue(); majMode(); majApercu(); majOnglets(); }
+
+// ================= Atelier sur téléphone =================
+// Deux onglets : « Cartes » (la liste, pour choisir, ajouter, ranger) et « Carte » (l'aperçu
+// au-dessus du formulaire). Choisir ou ajouter une carte ouvre l'onglet « Carte ».
+let ongletVoulu = null;
+function ongletAtelier(o) {
+  document.body.dataset.at = o;
+  majOnglets();
+  if (o === 'carte' && mode !== 'une') { mode = 'une'; majMode(); majApercu(); }
+  const at = $('.atelier'); if (at && estMobile()) at.scrollTop = 0;
+  majMiniApercu();
+}
+function majOnglets() {
+  const s = serieCourante(), c = carteCourante(), o = document.body.dataset.at || 'cartes';
+  $('#atOngletCartes').textContent = s ? `Cartes · ${s.cartes.length}` : 'Cartes';
+  $('#atOngletCarte').textContent = c ? `Carte · ${titreCarte(c) || 'sans nom'}` : 'Carte';
+  $$('.at-onglets button').forEach(b => { const on = b.dataset.at === o; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+}
+$$('.at-onglets button').forEach(b => b.addEventListener('click', () => ongletAtelier(b.dataset.at)));
+// Quand on descend dans le formulaire, l'aperçu reste visible dans un coin, en petit (et en
+// rouge si un texte est trop long) ; un toucher l'agrandit, un autre le remet dans son coin.
+let majMiniApercu = () => {};
+(function () {
+  const ap = $('#apercu'), place = $('#apercuPlace'), fond = $('#apercuFond');
+  let dehors = false;
+  const voulu = () => estMobile() && dehors && document.body.dataset.at === 'carte' && atelierVisible() && mode === 'une';
+  majMiniApercu = () => {
+    if (ap.classList.contains('grand')) { if (!atelierVisible() || document.body.dataset.at !== 'carte') reduire(); return; }
+    const v = voulu();
+    if (v === ap.classList.contains('mini')) return;
+    if (v) { place.style.height = place.offsetHeight + 'px'; ap.classList.add('mini'); relacher(ap); }
+    else { ap.classList.remove('mini'); place.style.height = ''; }
+  };
+  new IntersectionObserver(es => { const e = es[es.length - 1]; dehors = !e.isIntersecting || e.intersectionRatio < 0.3; majMiniApercu(); }, { root: $('.atelier'), threshold: [0, 0.3] }).observe(place);
+  function agrandir() { if (!place.style.height) place.style.height = place.offsetHeight + 'px'; ap.classList.remove('mini'); ap.classList.add('grand'); fond.hidden = false; }
+  function reduire() { ap.classList.remove('grand'); fond.hidden = true; if (!voulu()) place.style.height = ''; majMiniApercu(); }
+  ap.addEventListener('click', e => {
+    if (ap.classList.contains('mini')) { e.stopPropagation(); agrandir(); }
+    else if (ap.classList.contains('grand')) { e.stopPropagation(); reduire(); }
+  });
+  fond.addEventListener('click', reduire);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && ap.classList.contains('grand')) { e.preventDefault(); reduire(); } });
+  window.addEventListener('hashchange', () => { if (ap.classList.contains('grand')) reduire(); else majMiniApercu(); });
+})();
 
 // ================= Impression =================
 const GX = 4.5, GY = 10.5, CW = 67, CH = 92;
@@ -1102,6 +1176,8 @@ async function route() {
   if (avant === 'etagere' && apres !== 'etagere') ET.scroll = $('#vEtagere').scrollTop;
   routeCourante = r;
   document.body.dataset.vue = apres;
+  if (apres === 'classeur' && avant !== 'classeur' && !CL.anim) CL.ouvrir = true;
+  if (apres === 'atelier' && avant !== 'atelier') { document.body.dataset.at = ongletVoulu || 'cartes'; ongletVoulu = null; }
   $$('.onglets a').forEach(a => a.classList.toggle('on', a.dataset.vue === apres));
   if (r.v === 'atelier') await chargerImages(cartesUtiles(serieCourante()));
   rendreVue();
@@ -1120,12 +1196,12 @@ window.addEventListener('hashchange', route);
 let resizeT = null;
 window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (document.body.dataset.vue === 'etagere') rendreEtagere(); if (!$('#ouverture').hidden && O.etat !== 'fini') tailleOuverture(); }, 150); });
 // Le classeur suit la place disponible (fenêtre redimensionnée, bandeau qui apparaît ou disparaît).
-let tailleCL = '', resizeCL = null;
+let resizeCL = null;
 new ResizeObserver(() => {
-  const l = $('#clLivre'), t = l.clientWidth + 'x' + l.clientHeight;
-  if (!l.clientWidth || t === tailleCL) return;
-  tailleCL = t; clearTimeout(resizeCL);
-  resizeCL = setTimeout(() => { if (document.body.dataset.vue === 'classeur' && !CL.anim) afficherDouble(); }, 120);
+  const l = $('#clLivre');
+  if (!l.clientWidth || l.clientWidth + 'x' + l.clientHeight === CL.taille) return;
+  clearTimeout(resizeCL);
+  resizeCL = setTimeout(() => { if (document.body.dataset.vue === 'classeur' && !CL.anim && tailleLivre() !== CL.taille) afficherDouble(); }, 120);
 }).observe($('#clLivre'));
 
 // ================= Étagère : une armoire =================
@@ -1141,7 +1217,7 @@ function rendreEtagere() {
   const keys = ordreCollections(), mob = estMobile();
   const vis = keys.filter(k => estVisible(S.series[k])), caches = keys.length - vis.length;
   const nC = vis.reduce((n, k) => n + S.series[k].cartes.length, 0);
-  $('#etagereSous').textContent = keys.length ? `${vis.length} collection${vis.length > 1 ? 's' : ''} · ${nC} carte${nC > 1 ? 's' : ''}${caches ? ` · ${caches} en préparation` : ''}` : (mob ? 'L’étagère est vide. Les collections se créent sur ordinateur.' : 'L’étagère est vide : crée ta première collection.');
+  $('#etagereSous').textContent = keys.length ? `${vis.length} collection${vis.length > 1 ? 's' : ''} · ${nC} carte${nC > 1 ? 's' : ''}${caches ? ` · ${caches} en préparation` : ''}` : 'L’étagère est vide : crée ta première collection.';
   const zone = $('.etagere-zone'), larg = Math.min(zone.clientWidth || 900, 1360) - (mob ? 16 : 36);
   const g = mob ? 18 : 30, cote = mob ? 14 : 22;
   let n, w;
@@ -1161,7 +1237,7 @@ function rendreEtagere() {
       const prepa = s.prepa ? `<button type="button" class="offert" data-k="${ek}" data-act="offrir" title="Tu l’as offert ? Il deviendra visible pour vous deux.">✓ Je l’ai offert</button>` : '';
       return { html: `<div class="emplacement"><button type="button" class="etagere-booster" data-k="${ek}" data-act="ouvrir" aria-label="Ouvrir le booster ${nom}" title="${nom} · ${c} carte${c > 1 ? 's' : ''}${s.prepa ? ' · en préparation' : ''}">${svgBooster(s)}${s.prepa ? '<span class="ruban-prepa">En préparation</span>' : ''}</button><button type="button" class="crayon desktop" data-k="${ek}" data-act="modifier" title="Modifier la collection" aria-label="Modifier ${nom}">✎</button>${prepa}</div>`, plaque: `<div class="plaque" title="${nom}">${nom}</div>` };
     });
-    if (!mob) cases.push({ html: '<div class="emplacement nouvelle"><button type="button" class="etagere-booster" data-act="nouvelle"><b>+</b>Nouvelle collection</button></div>', plaque: '<div></div>' });
+    cases.push({ html: '<div class="emplacement nouvelle"><button type="button" class="etagere-booster" data-act="nouvelle"><b>+</b>Nouvelle collection</button></div>', plaque: '<div></div>' });
     const nbR = Math.max(2, Math.ceil(cases.length / n));
     let h = '';
     for (let r = 0; r < nbR; r++) {
@@ -1447,10 +1523,11 @@ $('#oActions').addEventListener('click', e => {
 $('#oFermer').addEventListener('click', () => fermerOuverture());
 
 // ================= Classeur =================
-// Les collections dans l'ordre de leur date ; chacune commence par une page de garde,
-// puis ses cartes par pages de 9, dans l'ordre de la collection. La taille des pages suit
-// la place disponible ; les pages tournent pour de vrai.
-const CL = { pages: [], i: 0, cible: null, anim: false };
+// Un vrai classeur à cartes. Les collections dans l'ordre de leur date ; chacune commence par
+// un intercalaire en carton, puis ses cartes sur des feuilles plastique de 9 poches, dans
+// l'ordre de la collection. La taille suit la place disponible ; les pages tournent pour de
+// vrai. À l'arrivée, le classeur est fermé, puis sa couverture s'ouvre.
+const CL = { pages: [], i: 0, cible: null, anim: false, ouvrir: false, taille: '' };
 function pagesClasseur() {
   const pages = [];
   collectionsVisibles().forEach(k => {
@@ -1461,86 +1538,205 @@ function pagesClasseur() {
   return pages;
 }
 const parDouble = () => (!estMobile() && $('#clLivre').clientWidth >= 900 ? 2 : 1);
+// Une feuille mesure 3,6 × 4,65 largeurs de carte : la bande perforée, 3 × 3 poches, les soudures.
+const RP = 3.6 / 4.65;
 function tailleClasseur(n) {
   const livre = $('#clLivre'), mob = estMobile();
   const W = livre.clientWidth - (mob ? 16 : 2 * (50 + 16) + 20), H = livre.clientHeight - (mob ? 76 : 26);
-  const kRw = n === 2 ? 0.085 : 0.05, kCp = 0.055;
-  const pw = Math.max(130, Math.floor(Math.min(W / (n + kRw + 2 * kCp), H / (1 / 0.72 + 2 * kCp))));
+  const kRw = n === 2 ? 0.085 : 0.06, kCp = 0.055;
+  const pw = Math.max(130, Math.floor(Math.min(W / (n + kRw + n * kCp), H / (1 / RP + 2 * kCp))));
   const r = $('#clReliure').style;
   r.setProperty('--pw', pw + 'px'); r.setProperty('--rw', Math.round(pw * kRw) + 'px');
   r.setProperty('--cp', Math.round(Math.min(32, Math.max(10, pw * kCp))) + 'px');
 }
+// Le dessin d'une feuille plastique, en millièmes de largeur de carte : la bande perforée et ses
+// 3 trous renforcés, les soudures entre les 9 poches, le bord. Le CSS place les poches aux mêmes mesures.
+function dessinFeuille(gauche) {
+  const W = 3600, H = 4650, S = 260, T = 70, g = 45, w = 1045, h = 1466;
+  const gx = gauche ? 70 : S + g, X = x => (gauche ? W - x : x);
+  let poches = '';
+  for (let l = 0; l < 3; l++) for (let c = 0; c < 3; c++) poches += `M${gx + c * (w + g)} ${T + l * (h + g)}h${w}v${h}h${-w}z`;
+  const trous = [0.13, 0.5, 0.87].map(t => [X(S / 2), Math.round(H * t)]);
+  const cercle = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
+  const soudures = (gauche ? `M0 ${T}H${W - S}V${H}H0z` : `M${S} ${T}H${W}V${H}H${S}z`) + poches;
+  const bande = (gauche ? `M${W - S} 0H${W}V${H}H${W - S}z` : `M0 0H${S}V${H}H0z`) + trous.map(([x, y]) => cercle(x, y, 52)).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">` +
+    `<rect x="4" y="4" width="${W - 8}" height="${H - 8}" rx="40" fill="#E8EFF9" fill-opacity=".06"/>` +
+    `<path d="${soudures}" fill="#FFFFFF" fill-opacity=".12" fill-rule="evenodd"/>` +
+    `<path d="${poches}" fill="none" stroke="#FFFFFF" stroke-opacity=".24" stroke-width="7"/>` +
+    `<path d="${bande}" fill="#FFFFFF" fill-opacity=".2" fill-rule="evenodd"/>` +
+    `<path d="M${X(S)} 0V${H}" stroke="#FFFFFF" stroke-opacity=".32" stroke-width="7"/>` +
+    trous.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="52" fill="#060A1C" fill-opacity=".32"/><circle cx="${x}" cy="${y}" r="68" fill="none" stroke="#FFFFFF" stroke-opacity=".34" stroke-width="28"/><path d="M${x - 46} ${y - 14}a48 48 0 0 1 92 0" fill="none" stroke="#000000" stroke-opacity=".35" stroke-width="10"/>`).join('') +
+    `<rect x="4" y="4" width="${W - 8}" height="${H - 8}" rx="40" fill="none" stroke="#FFFFFF" stroke-opacity=".5" stroke-width="8"/>` +
+    '</svg>';
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+document.documentElement.style.setProperty('--feuille-d', dessinFeuille(false));
+document.documentElement.style.setProperty('--feuille-g', dessinFeuille(true));
 function rendreClasseur(cible) {
   CL.pages = pagesClasseur();
   $('#clAller').innerHTML = '<option value="">Aller à une collection…</option>' + collectionsVisibles().map(k => `<option value="${esc(k)}">${esc(nomDe(S.series[k]))}</option>`).join('');
   if (cible && cible !== CL.cible && estVisible(S.series[cible])) CL.i = Math.max(0, CL.pages.findIndex(p => p.k === cible));
   CL.cible = cible || null;
-  if (!CL.anim) afficherDouble();
+  if (CL.anim) return;
+  afficherDouble();
+  if (CL.ouvrir) { CL.ouvrir = false; ouvrirClasseur(); }
 }
-const TROUS = '<div class="cl-trous"><i></i><i></i><i></i><i></i></div>';
-const ANNEAUX = '<div class="cl-anneaux"><span></span><span></span><span></span><span></span></div>';
+const MECA = '<div class="cl-meca"><i></i><i></i></div><div class="cl-anneau a1"></div><div class="cl-anneau a2"></div><div class="cl-anneau a3"></div>';
+const TROUS = '<i class="trou"></i><i class="trou"></i><i class="trou"></i>';
+// L'épaisseur des feuilles posées dessous (0 à 3), visible sur le bord extérieur.
+const pile = (i, cote) => Math.max(0, Math.min(3, cote === 'gauche' ? i : CL.pages.length - 1 - i));
+function feuilleHtml(i, cote, ids) {
+  const p = pile(i, cote);
+  return `<div class="cl-page feuille ${cote}${p ? ' pile' + p : ''}"><div class="poches">${Array.from({ length: 9 }, (_, j) => { const c = ids && S.cartes[ids[j]]; return `<div class="poche">${c ? htmlCarte(c, '', { vivant: true, attrs: ` role="button" tabindex="0" aria-label="${esc(titreCarte(c))}"` }) : ''}<div class="plastique"></div></div>`; }).join('')}</div><div class="bande"><span class="marque">MÉMODEX</span>${ids ? `<span class="cl-num">${i + 1}</span>` : ''}</div></div>`;
+}
 function pageHtml(i, cote) {
-  const pg = CL.pages[i];
-  if (!pg) return `<div class="cl-page vierge ${cote}">${TROUS}</div>`;
-  const s = S.series[pg.k]; if (!s) return `<div class="cl-page vierge ${cote}">${TROUS}</div>`;
-  if (pg.t === 'garde') {
-    const n = s.cartes.length;
-    return `<div class="cl-page garde ${cote}">${TROUS}<div class="cl-garde-booster">${svgBooster(s)}</div><h2>${svgSymbole(symboleDe(s), 22)}<span>${esc(nomDe(s))}</span></h2><p>${esc(dateLisible(dateDe(s)))} · ${n} carte${n > 1 ? 's' : ''}${s.prepa ? ' · en préparation' : ''}</p><div class="cl-num">${i + 1}</div></div>`;
-  }
-  return `<div class="cl-page ${cote}">${TROUS}<div class="poches">${Array.from({ length: 9 }, (_, j) => { const c = S.cartes[pg.ids[j]]; return `<div class="poche">${c ? htmlCarte(c, '', { vivant: true, attrs: ` role="button" tabindex="0" aria-label="${esc(titreCarte(c))}"` }) : ''}<div class="plastique"></div></div>`; }).join('')}</div><div class="cl-num">${i + 1}</div></div>`;
+  const pg = CL.pages[i], s = pg && S.series[pg.k];
+  if (!s) return feuilleHtml(i, cote, null);
+  if (pg.t === 'cartes') return feuilleHtml(i, cote, pg.ids);
+  const n = s.cartes.length, p = pile(i, cote), rang = Math.max(0, collectionsVisibles().indexOf(pg.k));
+  return `<div class="cl-page garde ${cote}${p ? ' pile' + p : ''}">${TROUS}<div class="onglet" style="--ot:${6 + (rang % 6) * 14.5}%">${svgSymbole(symboleDe(s), 20)}</div><div class="cl-garde-booster">${svgBooster(s)}</div><h2>${svgSymbole(symboleDe(s), 22)}<span>${esc(nomDe(s))}</span></h2><p>${esc(dateLisible(dateDe(s)))} · ${n} carte${n > 1 ? 's' : ''}${s.prepa ? ' · en préparation' : ''}</p><div class="cl-num">${i + 1}</div></div>`;
 }
-const htmlDouble = (i, n) => (n === 1 ? ANNEAUX + pageHtml(i, 'droite') : pageHtml(i, 'gauche') + ANNEAUX + pageHtml(i + 1, 'droite'));
+// Les deux plats et le dos ; sur une seule page, le dos et le plat de droite.
+const plats = (g, d) => (g == null ? '' : `<div class="cl-plat gauche">${g}</div>`) + `<div class="cl-dos">${MECA}</div><div class="cl-plat droite">${d}</div>`;
+const htmlDouble = (i, n) => (n === 1 ? plats(null, pageHtml(i, 'droite')) : plats(pageHtml(i, 'gauche'), pageHtml(i + 1, 'droite')));
+const tailleLivre = () => { const l = $('#clLivre'); return l.clientWidth + 'x' + l.clientHeight; };
 function afficherDouble() {
   const n = parDouble(), el = $('#clDouble');
   tailleClasseur(n);
+  CL.taille = tailleLivre();
   el.classList.toggle('une', n === 1);
   if (!CL.pages.length) {
-    el.innerHTML = `${n === 1 ? ANNEAUX : ''}<div class="cl-page garde droite"><h2>Le classeur est vide</h2><p>Les cartes de vos collections viendront se ranger ici.</p></div>`;
+    el.innerHTML = plats(n === 2 ? feuilleHtml(-1, 'gauche', null) : null, `<div class="cl-page garde droite">${TROUS}<h2>Le classeur est vide</h2><p>Les cartes de vos collections viendront se ranger ici.</p></div>`);
     $('#clPrec').disabled = $('#clSuiv').disabled = true; $('#clPage').textContent = ''; return;
   }
   CL.i = Math.max(0, Math.min(CL.i - (CL.i % n), CL.pages.length - 1));
   CL.i -= CL.i % n;
   el.innerHTML = htmlDouble(CL.i, n);
-  $('#clPrec').disabled = CL.i <= 0; $('#clSuiv').disabled = CL.i + n >= CL.pages.length;
-  const fin = Math.min(CL.pages.length, CL.i + n);
-  $('#clPage').textContent = fin > CL.i + 1 ? `Pages ${CL.i + 1} et ${fin} sur ${CL.pages.length}` : `Page ${CL.i + 1} sur ${CL.pages.length}`;
+  majNavClasseur(n);
   remplirPochettes(el);
   precharger(n);
 }
-async function remplirPochettes(racine) {
-  for (const c3 of racine.querySelectorAll('.poche>.c3[data-id]')) {
+function majNavClasseur(n) {
+  $('#clPrec').disabled = CL.i <= 0; $('#clSuiv').disabled = CL.i + n >= CL.pages.length;
+  const fin = Math.min(CL.pages.length, CL.i + n);
+  $('#clPage').textContent = fin > CL.i + 1 ? `Pages ${CL.i + 1} et ${fin} sur ${CL.pages.length}` : `Page ${CL.i + 1} sur ${CL.pages.length}`;
+}
+// Dessine les cartes des poches encore vides. « peu à peu » : quelques cartes par image,
+// pour qu'une page qui tourne reste fluide (la page découverte d'abord, le verso ensuite).
+async function remplirPochettes(racine, peuAPeu) {
+  let k = 0;
+  for (const c3 of racine.querySelectorAll('.cl-plat .poche>.c3[data-id], .ff.verso .poche>.c3[data-id], .ff.recto .poche>.c3[data-id]')) {
     const v = c3.querySelector('.c3-svg'); if (v.firstChild) continue;
     const c = S.cartes[c3.dataset.id]; if (!c) continue;
     const svg = await svgVignette(c);
     if (v.isConnected && !v.firstChild) v.innerHTML = svg;
+    if (peuAPeu && ++k % 3 === 0) await new Promise(r => requestAnimationFrame(r));
   }
 }
 // Prépare les dessins des pages voisines, pour qu'elles s'affichent tout de suite.
 function precharger(n) {
   const ids = [];
   for (let i = Math.max(0, CL.i - n); i < Math.min(CL.pages.length, CL.i + 2 * n); i++) if (CL.pages[i].ids) ids.push(...CL.pages[i].ids);
-  (async () => { for (const id of ids) if (S.cartes[id]) await svgVignette(S.cartes[id], 'pre_'); })();
+  // tout de suite (pendant que le classeur s'ouvre), une carte à la fois
+  (async () => { for (const id of ids) if (S.cartes[id]) { await new Promise(r => setTimeout(r)); await svgVignette(S.cartes[id], 'pre_'); } })();
 }
+// La couverture : cuir cousu, titre doré à chaud, coins en métal.
+function couvHtml() {
+  const ks = collectionsVisibles(), nb = ks.reduce((t, k) => t + S.series[k].cartes.length, 0);
+  const m = Partage.moi(), a = Partage.autre(), prenom = x => String(x || '').trim().split(/\s+/)[0];
+  const noms = m && m.nom && a ? `${prenom(m.nom)} & ${prenom(a)}` : '';
+  return '<div class="couv-cadre"><svg class="couv-embleme" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21.5" fill="none" stroke="#E8C46A" stroke-width="2"/><circle cx="24" cy="24" r="18" fill="none" stroke="#E8C46A" stroke-width=".8" stroke-opacity=".7"/><rect x="14.5" y="12.5" width="14.5" height="20.5" rx="2.2" fill="#E8C46A" fill-opacity=".45" transform="rotate(-13 21.7 22.7)"/><rect x="18.5" y="14" width="14.5" height="20.5" rx="2.2" fill="#F2D68A" transform="rotate(8 25.7 24.2)"/><path d="M25.7 18.6l1.5 3 3.3.5-2.4 2.3.6 3.3-3-1.6-3 1.6.6-3.3-2.4-2.3 3.3-.5z" fill="#26325F"/></svg>' +
+    `<div class="couv-titre">MÉMODEX</div><div class="couv-sous">Classeur de souvenirs</div>${noms ? `<div class="couv-noms">${esc(noms)}</div>` : ''}</div>` +
+    `<div class="couv-bas">${ks.length} collection${ks.length > 1 ? 's' : ''} · ${nb} carte${nb > 1 ? 's' : ''}</div><i class="couv-coin h"></i><i class="couv-coin b"></i>`;
+}
+// Une courbe d'animation (comme cubic-bezier en CSS) : t de 0 à 1 → progression.
+function courbe(x1, y1, x2, y2) {
+  const b = (p1, p2, t) => 3 * p1 * t * (1 - t) * (1 - t) + 3 * p2 * t * t * (1 - t) + t * t * t;
+  return x => { let lo = 0, hi = 1; for (let k = 0; k < 26; k++) { const m = (lo + hi) / 2; if (b(x1, x2, m) < x) lo = m; else hi = m; } return b(y1, y2, (lo + hi) / 2); };
+}
+// Sur deux pages, le plat de gauche est d'abord replié sur celui de droite (on voit son dos :
+// la couverture), puis il s'ouvre autour du dos. Sur une page, la couverture s'ouvre vers la gauche.
+const OUVERTURE = [.5, .04, .22, 1];
+function ouvrirClasseur() {
+  const dbl = $('#clDouble'), droite = dbl.querySelector('.cl-plat.droite');
+  if (!droite || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const plat = dbl.querySelector('.cl-plat.gauche'), couv = document.createElement('div');
+  couv.className = 'cl-couv' + (plat ? '' : ' seule');
+  couv.innerHTML = couvHtml();
+  CL.anim = true;
+  dbl.classList.add('ferme', 'ouvre');
+  dbl.style.perspective = '2000px';
+  const B = plat ? plat.offsetWidth : 0;
+  if (plat) { plat.appendChild(couv); plat.style.transform = 'rotateY(180deg)'; dbl.style.transform = `translateX(${-B / 2}px)`; }
+  else dbl.appendChild(couv);
+  const ombre = plat ? dbl.animate([{ left: B + 'px' }, { left: B + 'px' }], { duration: 1, fill: 'forwards', pseudoElement: '::before' }) : null;
+  (async () => {
+    await attendre(420);
+    const duree = plat ? 1150 : 950, o = { duration: duree, easing: `cubic-bezier(${OUVERTURE.join(',')})`, fill: 'forwards' };
+    const anims = [];
+    if (plat) {
+      const page = plat.querySelector(':scope>.cl-page'), rw = dbl.querySelector('.cl-dos').offsetWidth;
+      anims.push(plat.animate([{ transform: 'rotateY(180deg)' }, { transform: 'rotateY(0deg)' }], o));
+      anims.push(dbl.animate([{ transform: `translateX(${-B / 2}px)` }, { transform: 'translateX(0px)' }], o));
+      // L'ombre suit le plat : elle ne s'étend à gauche que quand il redescend de ce côté.
+      // Le plat passe alors sous le dos, pour que les anneaux restent par-dessus.
+      const e = courbe(...OUVERTURE), N = 24, kOmbre = [], kPlat = [];
+      for (let k = 0; k <= N; k++) {
+        const a = Math.PI * (1 - e(k / N)), x = a > Math.PI / 2 ? B : Math.max(0, (B + rw / 2) * (1 - Math.cos(a)));
+        kOmbre.push({ offset: k / N, left: Math.min(B, x) + 'px' });
+        kPlat.push({ offset: k / N, zIndex: a > Math.PI / 2 ? 8 : 2 });
+      }
+      const lin = { duration: duree, easing: 'linear', fill: 'forwards' };
+      anims.push(dbl.animate(kOmbre, Object.assign({ pseudoElement: '::before' }, lin)));
+      anims.push(plat.animate(kPlat, lin));
+      // les anneaux apparaissent quand le plat redescend à gauche
+      const tMoitie = (() => { for (let k = 1; k <= 100; k++) if (e(k / 100) >= 0.5) return k / 100; return 0.5; })();
+      dbl.querySelectorAll('.cl-dos>*').forEach(x => anims.push(x.animate([{ opacity: 0 }, { opacity: 1 }], { delay: duree * tMoitie, duration: 380, easing: 'ease-out', fill: 'both' })));
+      anims.push(couv.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(.6)' }], { duration: duree * 0.5, easing: 'ease-in', fill: 'forwards' }));
+      if (page) anims.push(page.animate([{ filter: 'brightness(.62)' }, { filter: 'brightness(1)' }], { delay: duree * 0.5, duration: duree * 0.5, easing: 'ease-out', fill: 'backwards' }));
+    } else {
+      anims.push(couv.animate([{ transform: 'rotateY(0deg)', filter: 'brightness(1)' }, { transform: 'rotateY(-180deg)', filter: 'brightness(.55)' }], o));
+      dbl.querySelectorAll('.cl-dos>*').forEach(x => anims.push(x.animate([{ opacity: 0 }, { opacity: 1 }], { delay: duree * 0.3, duration: 380, easing: 'ease-out', fill: 'both' })));
+    }
+    try { await anims[0].finished; } catch (e) { /* rien */ }
+    if (plat) plat.style.transform = '';
+    dbl.style.transform = ''; dbl.style.perspective = '';
+    anims.forEach(a => a.cancel()); if (ombre) ombre.cancel();
+    dbl.classList.remove('ouvre', 'ferme'); couv.remove();
+    CL.anim = false;
+    if (document.body.dataset.vue === 'classeur' && tailleLivre() !== CL.taille) afficherDouble();
+  })();
+}
+// Tourner une feuille. On garde les pages déjà dessinées : la page qui tourne passe dans la
+// feuille, la page qu'elle découvre et celle de son verso sont les seules à dessiner.
+const pageNeuve = (i, cote) => { const t = document.createElement('template'); t.innerHTML = pageHtml(i, cote); return t.content.firstElementChild; };
 async function tourner(d) {
   const n = parDouble(), base = CL.i - (CL.i % n), ni = base + d * n;
   if (CL.anim || ni < 0 || ni >= CL.pages.length) return;
   fermerLoupe(true);
-  CL.anim = true; CL.i = base;
-  const dbl = $('#clDouble');
-  // Le dessous (visible pendant que la feuille tourne) et la feuille elle-même.
-  let dessous, devant, derriere, coteDevant, coteDerriere;
+  if (base !== CL.i || !$('#clDouble .cl-plat.droite>.cl-page')) { CL.i = base; afficherDouble(); }
+  CL.anim = true;
+  const dbl = $('#clDouble'), page = cote => dbl.querySelector(`.cl-plat.${cote}>.cl-page`);
+  let recto, verso, coteDevant;
   if (n === 2) {
-    if (d > 0) { dessous = pageHtml(CL.i, 'gauche') + ANNEAUX + pageHtml(ni + 1, 'droite'); devant = CL.i + 1; derriere = ni; coteDevant = 'droite'; coteDerriere = 'gauche'; }
-    else { dessous = pageHtml(ni, 'gauche') + ANNEAUX + pageHtml(CL.i + 1, 'droite'); devant = CL.i; derriere = ni + 1; coteDevant = 'gauche'; coteDerriere = 'droite'; }
+    coteDevant = d > 0 ? 'droite' : 'gauche';
+    recto = page(coteDevant);
+    verso = pageNeuve(d > 0 ? ni : ni + 1, d > 0 ? 'gauche' : 'droite');
   } else {
-    dessous = ANNEAUX + pageHtml(d > 0 ? ni : CL.i, 'droite'); devant = d > 0 ? CL.i : ni; derriere = null; coteDevant = 'droite'; coteDerriere = 'gauche';
+    coteDevant = 'droite';
+    recto = d > 0 ? page('droite') : pageNeuve(ni, 'droite');
+    verso = pageNeuve(-1, 'gauche');
   }
-  dbl.innerHTML = dessous;
-  const pages = dbl.querySelectorAll(':scope>.cl-page'), place = n === 2 && d < 0 ? pages[0] : pages[pages.length - 1];
+  const r0 = dbl.getBoundingClientRect(), rp = page(coteDevant).getBoundingClientRect();
+  // ce que la feuille découvre en tournant
+  if (n === 2) recto.replaceWith(pageNeuve(d > 0 ? ni + 1 : ni, coteDevant));
+  else if (d > 0) recto.replaceWith(pageNeuve(ni, 'droite'));
   const f = document.createElement('div');
   f.className = 'cl-feuille';
-  f.innerHTML = `<div class="ff recto">${pageHtml(devant, coteDevant)}</div><div class="ff verso">${derriere == null ? `<div class="cl-page vierge ${coteDerriere}"></div>` : pageHtml(derriere, coteDerriere)}</div>`;
-  Object.assign(f.style, { left: place.offsetLeft + 'px', width: place.offsetWidth + 'px', height: place.offsetHeight + 'px', transformOrigin: n === 2 && d < 0 ? 'calc(100% + var(--rw) / 2) 50%' : 'calc(var(--rw) / -2) 50%' });
+  f.innerHTML = '<div class="ff recto"></div><div class="ff verso"></div>';
+  f.firstChild.appendChild(recto); f.lastChild.appendChild(verso);
+  Object.assign(f.style, { left: (rp.left - r0.left) + 'px', top: (rp.top - r0.top) + 'px', width: rp.width + 'px', height: rp.height + 'px', transformOrigin: n === 2 && d < 0 ? 'calc(100% + var(--rw) / 2) 50%' : 'calc(var(--rw) / -2) 50%' });
   dbl.appendChild(f);
   remplirPochettes(dbl);
   const debut = n === 1 && d < 0 ? -180 : 0, fin = n === 2 && d < 0 ? 180 : (n === 1 && d < 0 ? 0 : -180);
@@ -1549,16 +1745,20 @@ async function tourner(d) {
   const kf = [{ transform: `rotateY(${debut}deg)` }, { transform: `rotateY(${fin}deg)` }];
   if (n === 1) { kf[0].opacity = d > 0 ? 1 : 0; kf.splice(1, 0, { transform: `rotateY(${(debut + fin) / 2}deg)`, opacity: 1 }); kf[2].opacity = d > 0 ? 0 : 1; }
   const a = f.animate(kf, opts);
-  f.querySelector('.recto').animate([{ filter: 'brightness(1)' }, { filter: 'brightness(.72)' }], opts);
-  f.querySelector('.verso').animate([{ filter: 'brightness(.72)' }, { filter: 'brightness(1)' }], opts);
+  f.firstChild.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(.72)' }], opts);
+  f.lastChild.animate([{ filter: 'brightness(.72)' }, { filter: 'brightness(1)' }], opts);
   try { await a.finished; } catch (e) { /* rien */ }
+  // La feuille est posée : sa page rejoint le plat où elle est arrivée.
+  if (n === 2) page(d > 0 ? 'gauche' : 'droite').replaceWith(verso);
+  else if (d < 0) page('droite').replaceWith(recto);
+  f.remove();
   CL.i = ni; CL.anim = false;
-  afficherDouble();
+  if (tailleLivre() !== CL.taille) afficherDouble(); else { majNavClasseur(n); precharger(n); }
 }
 $('#clPrec').addEventListener('click', () => tourner(-1));
 $('#clSuiv').addEventListener('click', () => tourner(1));
 $('#clAller').addEventListener('change', e => { const k = e.target.value; if (!k) return; CL.i = Math.max(0, CL.pages.findIndex(p => p.k === k)); afficherDouble(); e.target.value = ''; });
-const dansPochette = id => $(`#clDouble>.cl-page .poche>.c3[data-id="${CSS.escape(id)}"]`);
+const dansPochette = id => $(`#clDouble .cl-plat>.cl-page .poche>.c3[data-id="${CSS.escape(id)}"]`);
 // La carte glisse vers le haut hors de sa poche (la partie encore dedans reste sous le
 // plastique), puis elle vient en grand.
 const SORTIE = -54;
@@ -1754,7 +1954,7 @@ brancherRelief($('#loupe'), c3Loupe, 18);
 })();
 $('#lModifier').addEventListener('click', () => {
   const id = L.liste[L.i], k = cleDe(id); if (!k) return;
-  S.courant.serie = k; S.courant.carte = id; vue = 'recto';
+  S.courant.serie = k; S.courant.carte = id; vue = 'recto'; ongletVoulu = 'carte';
   fermerLoupe(true); fermerOuverture(true);
   if (location.hash === '#/atelier/' + encodeURIComponent(k)) route(); else location.hash = '#/atelier/' + encodeURIComponent(k);
 });
@@ -1771,7 +1971,7 @@ $('#cpListe').addEventListener('click', e => {
   const b = e.target.closest('[data-k]'); if (!b) return;
   const k = b.dataset.k, id = copierCarte(cpId, k);
   $('#dlgCopier').close();
-  if (id) toast(`Carte copiée dans « ${nomDe(S.series[k])} »`, 'Ouvrir', () => { S.courant.serie = k; S.courant.carte = id; fermerLoupe(true); location.hash = '#/atelier/' + encodeURIComponent(k); });
+  if (id) toast(`Carte copiée dans « ${nomDe(S.series[k])} »`, 'Ouvrir', () => { S.courant.serie = k; S.courant.carte = id; ongletVoulu = 'carte'; fermerLoupe(true); location.hash = '#/atelier/' + encodeURIComponent(k); });
   if (document.body.dataset.vue !== 'classeur' && document.body.dataset.vue !== 'cartes') rendreVue();
 });
 $('#cpAnnuler').addEventListener('click', () => $('#dlgCopier').close());
@@ -2074,7 +2274,7 @@ const Partage = (function () {
       $('#pEtat').textContent = 'Mémodex doit être ouvert depuis son adresse en ligne, avec config.js rempli, pour se connecter à Google Drive.';
       $('#pConnecter').hidden = true; $('#pDossier').hidden = true;
     } else if (aConnecter || !dossier) {
-      pill.hidden = false; pill.classList.add('alerte'); pill.textContent = '☁ Se connecter'; pill.title = 'Se connecter à Google pour synchroniser le classeur';
+      pill.hidden = false; pill.classList.add('alerte'); pill.innerHTML = '☁<span class="long"> Se connecter</span>'; pill.title = 'Se connecter à Google pour synchroniser le classeur';
       ban.hidden = false; $('#banniereBtn').hidden = false;
       $('#banniereTxt').textContent = dossier ? 'Connecte-toi avec Google pour synchroniser le classeur partagé.' : 'Connecte-toi avec Google pour retrouver et partager vos cartes.';
       $('#pEtat').textContent = 'Pas connecté à Google Drive pour le moment.';
@@ -2082,7 +2282,7 @@ const Partage = (function () {
     } else {
       ban.hidden = true; pill.hidden = false;
       pill.classList.toggle('alerte', !!erreur);
-      pill.textContent = erreur ? '☁ ' + erreur : (dernierOk ? '☁ À jour' : '☁ Synchronisation…');
+      pill.innerHTML = '☁<span class="long"> ' + esc(erreur || (dernierOk ? 'À jour' : 'Synchronisation…')) + '</span>';
       pill.title = `Dossier partagé : ${dossier.name}` + (dernierOk ? ` · dernière synchro à ${new Date(dernierOk).toLocaleTimeString('fr-FR')}` : '');
       $('#pEtat').textContent = `Connecté au dossier « ${dossier.name} » en tant que ${meta.nom}.` + (dernierOk ? ` Dernière synchro à ${new Date(dernierOk).toLocaleTimeString('fr-FR')}.` : '');
       $('#pConnecter').hidden = true; $('#pDossier').hidden = !!config;
@@ -2168,6 +2368,17 @@ const Partage = (function () {
   window.__memodexPartage = { brancher: async h => { dossier = h; vus = {}; imagesPresentes = null; aConnecter = false; reclamerBrouillons(); return lancer(true); }, synchro: () => lancer(false), nom: n => { meta.nom = n; } };
   return { demarrer, apresSauvegarde, lireImage, connecte, majEtat, moi, appareil, possible, autre };
 })();
+
+// ================= Téléphone =================
+// Le clavier : sa hauteur (--clavier) garde l'aperçu en petit au-dessus de lui.
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const majClavier = () => document.documentElement.style.setProperty('--clavier', Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) + 'px');
+  vv.addEventListener('resize', majClavier); vv.addEventListener('scroll', majClavier);
+}
+// En portrait seulement, quand le navigateur le permet (application installée, plein écran) ;
+// sinon, un message demande de tourner le téléphone.
+try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* rien */ }
 
 // ================= Démarrage =================
 (async function () {

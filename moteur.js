@@ -198,7 +198,7 @@ function nomTexte(x, y, text, f, ink, rare, theme, anchor) {
 }
 
 // ================= Symboles de collection =================
-// Les 12 symboles des mois, 8 icônes de thèmes et des dessins en plus, sur une grille de 24.
+// Les 12 symboles des mois, les 9 badges des thèmes et des dessins en plus, sur une grille de 24.
 // d : forme (couleur c, ombre k) · d2, d3 : détails (c2, c3) · x : traits foncés · h : reflet blanc.
 const rond = (cx, cy, r) => `M${f1(cx - r)} ${f1(cy)}a${r} ${r} 0 1 0 ${f1(2 * r)} 0a${r} ${r} 0 1 0 ${f1(-2 * r)} 0z`;
 const SYM_PLUS = [
@@ -217,24 +217,8 @@ const SYM_PLUS = [
 const SYMBOLES = [];
 SYM_PLUS.forEach(s => SYMBOLES.push(Object.assign({ groupe: 'dessins' }, s)));
 MOIS.forEach((m, i) => SYMBOLES.push(Object.assign({}, m, { id: 'm' + pad(i + 1, 2), nom: m.label, groupe: 'mois' })));
-// Les 8 thèmes, dessinés dans le même style que les autres symboles.
-const etoile5 = (cx, cy, R, r) => { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r : R; d += (i ? 'L' : 'M') + f1(cx + q * Math.cos(a)) + ' ' + f1(cy + q * Math.sin(a)); } return d + 'z'; };
-const eclat4 = (cx, cy, R) => `M${f1(cx)} ${f1(cy - R)}Q${f1(cx)} ${f1(cy)} ${f1(cx + R)} ${f1(cy)}Q${f1(cx)} ${f1(cy)} ${f1(cx)} ${f1(cy + R)}Q${f1(cx)} ${f1(cy)} ${f1(cx - R)} ${f1(cy)}Q${f1(cx)} ${f1(cy)} ${f1(cx)} ${f1(cy - R)}z`;
-const guillemet = dx => `M${f1(3.4 + dx)} 14.6C${f1(3.4 + dx)} 10 ${f1(5.4 + dx)} 6.6 ${f1(9.4 + dx)} 4.6l1 1.7C${f1(7.6 + dx)} 7.9 ${f1(6.4 + dx)} 9.8 ${f1(6.2 + dx)} 11.6a3.3 3.3 0 1 1-2.8 3z`;
-const SYM_THEMES = {
-  resto: { c: '#FFF6E6', k: '#A8741C', d: rond(12, 12.6, 6.9), c2: '#F2D9A6', d2: rond(12, 12.6, 4.7), c3: '#E5A93C',
-    d3: 'M1.5 3.6h.75v3.6h.6V3.6h.75v3.6h.6V3.6h.75v4.3a1.9 1.9 0 0 1-1.35 1.8V20a.85.85 0 0 1-1.7 0V9.7A1.9 1.9 0 0 1 1.5 7.9z M21.3 3.4c1.6.7 2.3 3.3 2.2 7.2h-1.2V20a.85.85 0 0 1-1.7 0V4.2a.8.8 0 0 1 .7-.8z', h: 'M8.2 9.7a4.6 4.6 0 0 1 2.4-2.1' },
-  sortie: { c: '#D9774B', k: '#9C4A26', d: 'M3.6 6.4h16.8a1 1 0 0 1 1 1v2.9a1.9 1.9 0 0 0 0 3.6v2.9a1 1 0 0 1-1 1H3.6a1 1 0 0 1-1-1v-2.9a1.9 1.9 0 0 0 0-3.6V7.4a1 1 0 0 1 1-1z',
-    c2: '#FBE1CF', d2: 'M15.5 7.4h1v1.5h-1z M15.5 10h1v1.5h-1z M15.5 12.6h1v1.5h-1z M15.5 15.2h1v1.5h-1z', c3: '#FFE7A8', d3: etoile5(9.3, 12.3, 3.6, 1.55), h: 'M4.4 8h7.4' },
-  voyage: { c: '#EAF3FC', k: '#2F6699', d: 'M21.8 2.8L2.4 10.6l6.6 2.7z M21.8 2.8l-8.1 12.6 5.2 3.2z', c2: '#5B9BD5', d2: 'M21.8 2.8L9 13.3l1.9 6.9 2.8-4.8z', c3: '#5B9BD5', d3: rond(7.2, 17.3, 0.95) + rond(4.9, 19, 0.78) + rond(2.9, 20.4, 0.6) },
-  cocon: { c: '#F6EEDF', k: '#5E7F5A', d: 'M5.4 11.2h13.2v9.1a.9.9 0 0 1-.9.9H6.3a.9.9 0 0 1-.9-.9z', c2: '#8FAE8B', d2: 'M15.6 4.3h2.6v5.2l-2.6-2.2z M12 3.3l9.5 8.2a.9.9 0 0 1-.6 1.6H3.1a.9.9 0 0 1-.6-1.6z M10.5 16.9h3v4.3h-3z', c3: '#F2C94C', d3: 'M7.3 13.9h2.5v2.4H7.3z M14.2 13.9h2.5v2.4h-2.5z', h: 'M5.6 11l5.6-4.8' },
-  'fou-rire': { c: '#A98BC9', k: '#6E5094', d: 'M4.2 3.8h15.6a2.2 2.2 0 0 1 2.2 2.2v9.2a2.2 2.2 0 0 1-2.2 2.2h-8l-5 3.9v-3.9H4.2A2.2 2.2 0 0 1 2 15.2V6a2.2 2.2 0 0 1 2.2-2.2z', c2: '#4A2F6E', d2: 'M7.6 10.8h8.8a4.4 4.4 0 0 1-8.8 0z', c3: '#F29BB6', d3: 'M10 14.2a2.4 1.5 0 0 1 4 0 4.2 4.2 0 0 1-4 0z', x: 'M7.4 8.6l1.5-1.4 1.5 1.4 M13.6 8.6l1.5-1.4 1.5 1.4', h: 'M3.9 7.4a1.9 1.9 0 0 1 1.6-1.6' },
-  animaux: { c: '#4FA3A0', k: '#2F716E', d: 'M12 10.6c3.6 0 6.5 3.7 6.5 6.4 0 2.1-1.6 3.3-3.6 3.3-1.2 0-2-.6-2.9-.6s-1.7.6-2.9.6c-2 0-3.6-1.2-3.6-3.3 0-2.7 2.9-6.4 6.5-6.4z' + rond(5.1, 9.4, 2.2) + rond(9, 5.4, 2.3) + rond(15, 5.4, 2.3) + rond(18.9, 9.4, 2.2),
-    c2: '#F6B3C4', d2: 'M12 13.1c2.1 0 3.9 2.3 3.9 3.9 0 1.1-.9 1.8-2 1.8-.8 0-1.2-.4-1.9-.4s-1.1.4-1.9.4c-1.1 0-2-.7-2-1.8 0-1.6 1.8-3.9 3.9-3.9z' + rond(5.2, 9.6, 1.1) + rond(9, 5.6, 1.15) + rond(15, 5.6, 1.15) + rond(18.8, 9.6, 1.1) },
-  ref: { c: '#5C6BC0', k: '#38448A', d: guillemet(0), c2: '#9FAAE8', d2: guillemet(9.6), h: 'M4.9 13.4a1.9 1.9 0 0 1 1.3-1.2' },
-  'grand-moment': { c: '#F2C94C', k: '#9B4F6B', d: etoile5(12, 12.9, 8.6, 3.7), c2: '#D07A9C', d2: eclat4(19.6, 4.4, 2.6) + eclat4(4, 5.6, 1.9) + eclat4(20.6, 19.8, 1.7), c3: '#FFF1C2', d3: etoile5(12, 12.9, 3.3, 1.45), h: 'M8.4 10.5l2.3-.3' }
-};
-THEMES.filter(t => t.id !== 'quotidien').forEach(t => SYMBOLES.push(Object.assign({ id: 't-' + t.id, nom: t.nom, groupe: 'themes' }, SYM_THEMES[t.id] || { glyph: t.glyph, c: t.c, k: t.k })));
+// Les 9 thèmes : exactement les badges des boosters et des cartes thème.
+THEMES.forEach(t => SYMBOLES.push({ id: 't-' + t.id, nom: t.nom, groupe: 'themes', badge: t.id, c: t.c, k: t.k }));
 const SYM = {}; SYMBOLES.forEach(s => { SYM[s.id] = s; });
 // Dessine un symbole (de la liste, d'un mois, ou une image importée) dans un carré de « size ».
 // Une image importée est toujours dans un cercle, comme au centre du booster.
@@ -242,6 +226,7 @@ const SYM = {}; SYMBOLES.forEach(s => { SYM[s.id] = s; });
 let symN = 0;
 function symbole(s, x, y, size, p) {
   if (!s) return '';
+  if (s.badge && TH[s.badge]) return badge(TH[s.badge], x, y, size);
   if (s.image) {
     const id = (p || 'sy' + (++symN) + '_') + 'symc', r = size / 2, cx = x + r, cy = y + r;
     return `<defs><clipPath id="${id}"><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}"/></clipPath></defs><image href="${esc(s.image)}" x="${f1(x)}" y="${f1(y)}" width="${f1(size)}" height="${f1(size)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/><circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r - size * 0.035)}" fill="none" stroke="#C9A24C" stroke-width="${f1(size * 0.07)}"/>`;
