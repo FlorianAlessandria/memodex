@@ -723,5 +723,63 @@ function boosterFace(cfg, p, vb) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb || '36 0 72 118'}" preserveAspectRatio="xMidYMid meet"><defs>${x.defs}</defs><g clip-path="url(#${p}dents)">${x.g}<rect x="36" y="0" width="72" height="118" fill="url(#${p}gl)"/></g></svg>`;
 }
 
-window.Memodex = { THEMES, TH, CATS, RARETES, RAR, MOIS, GLYPHS, FILTRES, SYMBOLES, SYM, renderCard, verso, boosterPage, boosterFace, numeros, libelleSerie, badge, moisSym, symbole, rareteSym, tint, shade, esc, width, fnt };
+// La déchirure d'un booster : irrégulière, un peu en biais, avec des dents et quelques accrocs ;
+// toujours la même pour une collection (graine). Coordonnées de l'avant du paquet (36…108 × 0…118).
+function dechirure(graine) {
+  let g = (graine >>> 0) || 7;
+  const alea = () => { g = (Math.imul(g, 1664525) + 1013904223) >>> 0; return g / 4294967296; };
+  for (let i = 0; i < 4; i++) alea();
+  const yG = 12.6 + alea() * 1.6, yD = 13.4 + alea() * 2.2;
+  const pts = [[34.5, yG]];
+  for (let xx = 36.2 + alea(); xx < 107.6; xx += 0.55 + alea() * 1.7) {
+    const t = (xx - 36) / 72;
+    let y = yG + (yD - yG) * t + Math.sin(t * 9 + alea()) * 0.55 + (alea() - 0.5) * 1.1;
+    if (alea() < 0.12) y += 0.8 + alea() * 1.2;          // un accroc qui descend
+    pts.push([xx, y]);
+  }
+  pts.push([109.5, yD]);
+  const chemin = l => l.map(([a, b], i) => (i ? 'L' : 'M') + f1(a) + ' ' + f1(b)).join('');
+  return {
+    ligne: chemin(pts),
+    corps: chemin(pts) + 'L109.5 119L34.5 119Z',
+    haut: 'M34.5 -1L109.5 -1' + pts.slice().reverse().map(([a, b]) => 'L' + f1(a) + ' ' + f1(b)).join('') + 'Z',
+    // l'arrière du paquet s'est déchiré un peu plus haut : on voit son intérieur argenté
+    dos: chemin(pts.map(([a, b]) => [a, b - 1.3 - alea() * 1.5])) + 'L109.5 40L34.5 40Z'
+  };
+}
+// Les deux morceaux d'un booster déchiré (le corps, avec l'intérieur argenté au bord, et la bande
+// du haut), chacun avec son bord de papier blanc.
+function morceauxBooster(cfg, p, graine) {
+  const x = boosterParts(Object.assign({}, cfg, { face: true }), p), d = dechirure(graine);
+  const defs = x.defs +
+    `<g id="${p}face"><g clip-path="url(#${p}dents)">${x.g}<rect x="36" y="0" width="72" height="118" fill="url(#${p}gl)"/></g></g>` +
+    `<clipPath id="${p}corps"><path d="${d.corps}"/></clipPath><clipPath id="${p}haut"><path d="${d.haut}"/></clipPath><clipPath id="${p}cadre"><rect x="36" y="0" width="72" height="118"/></clipPath>` +
+    `<linearGradient id="${p}arg" x1="0" y1="0" x2="1" y2="0.18"><stop offset="0" stop-color="#9AA3B0"/><stop offset="0.18" stop-color="#EEF1F5"/><stop offset="0.34" stop-color="#B3BBC6"/><stop offset="0.52" stop-color="#F7F9FB"/><stop offset="0.7" stop-color="#A7AFBB"/><stop offset="0.86" stop-color="#E4E8EE"/><stop offset="1" stop-color="#8E97A4"/></linearGradient>`;
+  const bord = clip => `<path d="${d.ligne}" fill="none" stroke="#000" stroke-opacity="0.28" stroke-width="1.1" transform="translate(0 0.7)" clip-path="url(#${p}${clip})"/><path d="${d.ligne}" fill="none" stroke="#FBFCFE" stroke-width="0.85" stroke-linejoin="round" clip-path="url(#${p}${clip})"/>`;
+  return {
+    defs, ligne: d.ligne,
+    corps: `<g clip-path="url(#${p}cadre)"><path d="${d.dos}" fill="url(#${p}arg)"/><path d="${d.dos}" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="0.35"/></g><g clip-path="url(#${p}corps)"><use href="#${p}face"/></g>${bord('corps')}`,
+    haut: `<g clip-path="url(#${p}haut)"><use href="#${p}face"/></g>${bord('haut')}`
+  };
+}
+// Un booster déjà ouvert, gardé en souvenir (intercalaire du classeur) : le corps légèrement
+// penché, et la bande arrachée posée debout à sa droite.
+function boosterOuvert(cfg, p, graine) {
+  p = p || 'bo';
+  const m = morceauxBooster(cfg, p, graine);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 4 122 120" preserveAspectRatio="xMidYMid meet"><defs>${m.defs}</defs>` +
+    `<g transform="translate(101 62) rotate(74) translate(-72 -7.5)">${m.haut}</g><g transform="translate(-30 2) rotate(-3.5 72 66)">${m.corps}</g></svg>`;
+}
+// Un morceau du booster qu'on ouvre ('haut' ou 'corps'), à la taille du paquet entier.
+function boosterMorceau(cfg, p, graine, quoi) {
+  const m = morceauxBooster(cfg, p, graine);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 0 72 118" preserveAspectRatio="xMidYMid meet"><defs>${m.defs}</defs>${quoi === 'haut' ? m.haut : m.corps}</svg>`;
+}
+// Le trait de lumière qui suit la déchirure, juste avant qu'elle s'ouvre.
+function boosterTrait(graine) {
+  const l = dechirure(graine).ligne;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 0 72 118" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="${l}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" fill="none" stroke="#FFF1C2" stroke-opacity="0.55" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="${l}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" fill="none" stroke="#FFFFFF" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+window.Memodex = { THEMES, TH, CATS, RARETES, RAR, MOIS, GLYPHS, FILTRES, SYMBOLES, SYM, renderCard, verso, boosterPage, boosterFace, boosterOuvert, boosterMorceau, boosterTrait, numeros, libelleSerie, badge, moisSym, symbole, rareteSym, tint, shade, esc, width, fnt };
 })();

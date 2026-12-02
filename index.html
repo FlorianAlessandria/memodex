@@ -158,8 +158,13 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .plein .btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.25);color:#FFF3DA}
 .plein .btn.primaire{background:#E8C46A;color:#22305A;border-color:#E8C46A}
 .o-titre{position:absolute;top:max(16px,env(safe-area-inset-top));left:60px;right:60px;display:flex;justify-content:center;align-items:center;gap:8px;font-family:Fredoka,sans-serif;font-weight:600;font-size:19px;color:#F4DD98;pointer-events:none;z-index:5}
-.o-bas{position:relative;z-index:5;padding:8px 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;min-height:104px}
-#oAide{font-weight:800;color:#C9D3F2;text-align:center;font-size:14px;min-height:38px}
+.o-bas{position:relative;z-index:5;padding:8px 16px max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;min-height:104px;flex:none}
+/* Pendant l'ouverture, la barre du bas garde toujours la même hauteur (aide sur deux lignes au plus,
+   une rangée de boutons) : quand « Tout voir » apparaît, la scène ne bouge pas d'un pixel. */
+#ouverture:not(.fini) .o-bas{height:calc(98px + max(18px,env(safe-area-inset-bottom)));min-height:0}
+#oAide{font-weight:800;color:#C9D3F2;text-align:center;font-size:14px;line-height:19px;min-height:38px;max-width:100%;display:flex;flex-direction:column;align-items:center}
+#oAide>span{max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#oAide .l2{font-weight:700;opacity:.7}
 #oAide b{color:#F4DD98}
 #oActions,.l-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 /* Taille : le booster entier tient à l'écran (calculée en JS : --ph) ; les cartes sont déjà
@@ -176,13 +181,13 @@ body[data-vue=atelier] #vAtelier{display:grid}
 @keyframes frisson{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-1.5px,1px) rotate(-.5deg)}50%{transform:translate(1.5px,-1px) rotate(.5deg)}75%{transform:translate(-1px,-1.5px) rotate(-.3deg)}100%{transform:translate(1px,1.5px) rotate(.3deg)}}
 .o-bloc{position:absolute;inset:0;will-change:transform}
 .o-ombre{position:absolute;left:6%;right:6%;top:8%;bottom:2%;border-radius:12px;background:rgba(6,10,28,.6);filter:blur(20px);transform:translateY(18px)}
-.o-entier,.o-haut,.o-corps{position:absolute;left:0;right:0}
-.o-entier{top:0;bottom:0}
-.o-haut{top:0;height:calc(100% * 14 / 118);z-index:3;will-change:transform}
-.o-corps{bottom:0;height:calc(100% * 104 / 118)}
+/* les deux morceaux font la taille du paquet entier : chacun est découpé le long de la déchirure */
+.o-entier,.o-haut,.o-corps{position:absolute;inset:0}
+.o-haut{z-index:3;will-change:transform;transform-origin:50% 6.5%}
 .o-haut.attente,.o-corps.attente{opacity:.002}
 .o-entier svg,.o-haut svg,.o-corps svg{width:100%;height:100%;display:block}
-.o-ligne{position:absolute;left:0;right:0;top:calc(100% * 14 / 118 - 1.5px);height:3px;z-index:4;background:linear-gradient(90deg,transparent,#FFF6D6 18%,#FFFFFF 50%,#FFF6D6 82%,transparent);box-shadow:0 0 12px 3px rgba(255,236,170,.9);transform:scaleX(0);transform-origin:0 50%;opacity:0;pointer-events:none;will-change:transform}
+.o-ligne{position:absolute;inset:0;z-index:4;pointer-events:none;filter:drop-shadow(0 0 3px rgba(255,236,170,.95)) drop-shadow(0 0 8px rgba(255,214,120,.6))}
+.o-ligne svg{width:100%;height:100%;display:block;overflow:visible}
 /* la table des cartes, à leur place dans le paquet */
 .o-table{position:absolute;left:calc(var(--pw) * 5.5 / 72);top:calc(var(--ph) * 20 / 118);width:var(--cw);height:var(--ch);z-index:1}
 .o-rayons{position:absolute;left:50%;top:50%;width:250%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;opacity:0;z-index:0;background:repeating-conic-gradient(from 0deg,rgba(255,226,150,.5) 0deg 6deg,transparent 6deg 18deg);-webkit-mask:radial-gradient(circle,#000 8%,transparent 60%);mask:radial-gradient(circle,#000 8%,transparent 60%);transition:opacity .7s;animation:tourne 22s linear infinite;will-change:transform,opacity}
@@ -208,6 +213,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .o-carte.brille .o-lueur,.o-carte.dore .o-lueur{opacity:1}
 .o-carte.lueur .o-lueur{opacity:.6}
 .o-carte.retourne .o-lueur{opacity:0;transition-duration:.15s}
+.o-carte.retournee .o-lueur{transition-duration:.9s}
 .chargement{position:absolute;inset:0;border-radius:6.35%/4.55%;background:linear-gradient(110deg,#2E3D6E 30%,#3E4F86 50%,#2E3D6E 70%);background-size:220% 100%;animation:charge 1.2s linear infinite}
 @keyframes charge{to{background-position:-220% 0}}
 .o-label{position:absolute;left:50%;bottom:calc(100% + 16px);transform:translateX(-50%) scale(.6);opacity:0;white-space:nowrap;padding:6px 16px;border-radius:999px;font-family:Fredoka,sans-serif;font-weight:600;font-size:17px;letter-spacing:.03em;background:rgba(255,255,255,.12);color:#FFF3DA;border:1px solid rgba(255,255,255,.25);transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .3s;z-index:20;pointer-events:none}
@@ -330,7 +336,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .onglet{position:absolute;top:var(--ot,8%);right:calc(var(--cp) * -.62);width:calc(var(--cp) * .62);height:calc(var(--ph) * .085);border-radius:0 7px 7px 0;background:linear-gradient(90deg,#E8DDC6,#F7F0E2);box-shadow:2px 1px 3px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .cl-page.gauche .onglet{right:auto;left:calc(var(--cp) * -.62);border-radius:7px 0 0 7px;box-shadow:-2px 1px 3px rgba(0,0,0,.28)}
 .onglet .symb{width:80%;height:auto;max-height:70%}
-.cl-garde-booster{width:44%;aspect-ratio:72/118;filter:drop-shadow(0 12px 16px rgba(40,25,5,.32))}
+.cl-garde-booster{width:72%;aspect-ratio:122/120;filter:drop-shadow(0 10px 12px rgba(40,25,5,.3))}
 .cl-garde-booster svg{width:100%;height:100%;display:block}
 .cl-page.garde h2{font-family:Fredoka,sans-serif;font-weight:600;font-size:calc(var(--pw) * .058);margin:calc(var(--pw) * .02) 0 0;color:var(--nuit);display:flex;align-items:center;gap:6px}
 .cl-page.garde p{margin:0;color:var(--doux);font-weight:700;font-size:calc(var(--pw) * .03 + 1px)}
