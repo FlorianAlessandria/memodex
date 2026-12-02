@@ -584,8 +584,8 @@ dialog .actions .spacer{flex:1}
 }
 @media print{
   @page{size:A4 portrait;margin:0}
-  body{background:#fff}
-  .app,dialog,.plein,#toast,.vole,.eclat{display:none!important}
+  html,body{background:#fff!important}
+  .app,dialog,.plein,#toast,.vole,.eclat,#apercuFond,#tourner{display:none!important}
   #print-root{display:block}
   .page{width:210mm;height:297mm;overflow:hidden;page-break-after:always;break-after:page}
   .page:last-child{page-break-after:auto;break-after:auto}

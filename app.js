@@ -1006,11 +1006,84 @@ function pagesTest(dec) {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" width="210mm" height="297mm">${tete('Test d’alignement · verso : les cercles bleus doivent tomber sur les croix rouges')}${v}</svg>`
   ];
 }
-// Envoie des pages à l'imprimante, une fois toutes les images prêtes.
-function lancerImpression(pages) {
+// Sur téléphone et tablette, l'impression du navigateur ajoute ses marges et ses en-têtes : les pages A4
+// bord à bord débordent et se coupent. On y fabrique donc un vrai PDF A4 (300 dpi), à imprimer ou à envoyer.
+const ECRAN_TACTILE = matchMedia('(hover: none) and (pointer: coarse)').matches;
+const PDF_L = 2480, PDF_H = 3508; // A4 à 300 dpi
+function dessinerSvg(svg, cv, parUrl) {
+  const doc = svg.replace(/^<svg([^>]*)>/, (m, a) => `<svg${a.replace(/ (width|height)="[^"]*"/g, '')} width="${cv.width}" height="${cv.height}"><style>${FONT_CSS}</style>`);
+  const blob = new Blob([doc], { type: 'image/svg+xml' });
+  const url = parUrl ? URL.createObjectURL(blob) : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(doc);
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = async () => {
+      try {
+        if (img.decode) await img.decode().catch(() => {});
+        const g = cv.getContext('2d');
+        // Deux passes : Safari charge parfois les polices de l'image juste après le premier dessin.
+        for (const ms of [0, 250]) { await attendre(ms); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height); }
+        res();
+      } catch (e) { rej(e); } finally { if (parUrl) URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { if (parUrl) URL.revokeObjectURL(url); rej(new Error('page illisible')); };
+    img.src = url;
+  });
+}
+const enJpeg = cv => new Promise((res, rej) => { try { cv.toBlob(b => (b ? res(b) : rej(new Error('jpeg'))), 'image/jpeg', 0.92); } catch (e) { rej(e); } });
+async function pageJpeg(svg, cv) {
+  try { await dessinerSvg(svg, cv, true); return await enJpeg(cv); }
+  catch (e) { await dessinerSvg(svg, cv, false); return enJpeg(cv); } // si Safari refuse l'image en blob
+}
+// Un PDF minimal : une image JPEG pleine page par feuille A4.
+async function fairePdf(jpegs) {
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let pos = 0;
+  const ecrire = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); pos += b.byteLength; };
+  const objet = (n, corps) => { offs[n] = pos; ecrire(`${n} 0 obj\n`); corps(); ecrire('\nendobj\n'); };
+  const W = 595.28, H = 841.89, n = jpegs.length, total = 3 + n * 3;
+  ecrire('%PDF-1.4\n%\u00e2\u00e3\n');
+  objet(1, () => ecrire('<< /Type /Catalog /Pages 2 0 R >>'));
+  objet(2, () => ecrire(`<< /Type /Pages /Count ${n} /Kids [${jpegs.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`));
+  for (let i = 0; i < n; i++) {
+    const k = 3 + i * 3, data = new Uint8Array(await jpegs[i].arrayBuffer()), dessin = `q ${W} 0 0 ${H} 0 0 cm /I Do Q`;
+    objet(k, () => ecrire(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /I ${k + 1} 0 R >> >> /Contents ${k + 2} 0 R >>`));
+    objet(k + 1, () => { ecrire(`<< /Type /XObject /Subtype /Image /Width ${PDF_L} /Height ${PDF_H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${data.byteLength} >>\nstream\n`); ecrire(data); ecrire('\nendstream'); });
+    objet(k + 2, () => ecrire(`<< /Length ${dessin.length} >>\nstream\n${dessin}\nendstream`));
+  }
+  const xref = pos;
+  let t = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let k = 1; k < total; k++) t += String(offs[k]).padStart(10, '0') + ' 00000 n \n';
+  ecrire(`${t}trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+async function creerPdf(pages, nom) {
+  const cv = document.createElement('canvas'); cv.width = PDF_L; cv.height = PDF_H;
+  const jpegs = [];
+  try {
+    for (let i = 0; i < pages.length; i++) {
+      toast(`Préparation du PDF… page ${i + 1} sur ${pages.length}`, null, null, 60000);
+      jpegs.push(await pageJpeg(pages[i], cv));
+    }
+  } finally { cv.width = cv.height = 0; }
+  const fichier = new File([await fairePdf(jpegs)], nom.replace(/[\\/:*?"<>|]/g, '-') + '.pdf', { type: 'application/pdf' });
+  const ouvrir = async () => {
+    if (navigator.canShare && navigator.canShare({ files: [fichier] })) {
+      try { await navigator.share({ files: [fichier], title: nom }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    telecharger(fichier, fichier.name);
+  };
+  toast('PDF prêt. Imprime-le à 100 %, recto verso sur le bord long.', 'Ouvrir', ouvrir, 120000);
+}
+// Envoie des pages à l'imprimante (ou en PDF sur téléphone), une fois toutes les images prêtes.
+async function lancerImpression(pages, nom) {
+  if (ECRAN_TACTILE) {
+    try { await creerPdf(pages, nom || 'Mémodex'); return; }
+    catch (e) { console.warn('PDF', e); }
+  }
+  toast(CONSEIL_IMPRESSION, null, null, 15000);
   $('#print-root').innerHTML = pages.map(p => `<div class="page">${p}</div>`).join('');
   const imgs = [...$('#print-root').querySelectorAll('image')];
-  return Promise.all(imgs.map(im => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = im.getAttribute('href'); })))
+  await Promise.all(imgs.map(im => new Promise(res => { const i = new Image(); i.onload = i.onerror = res; i.src = im.getAttribute('href'); })))
     .then(() => attendre(250)).then(() => window.print());
 }
 window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
@@ -1031,16 +1104,14 @@ async function imprimer() {
       pages.push(pageCartes(lot, true, dec, 'v' + i + '_'));
     }
     pages.push(M.boosterPage([boosterCfg(serie), null], 'pb'));
-    toast(CONSEIL_IMPRESSION, null, null, 15000);
-    await lancerImpression(pages);
+    await lancerImpression(pages, 'Mémodex – ' + nomDe(serie));
   } finally { btn.disabled = false; }
 }
 $('#btnImprimer').addEventListener('click', imprimer);
 // La page de test d'alignement (dans les réglages).
 function imprimerTest() {
   const dec = { x: +S.reglages.decX || 0, y: +S.reglages.decY || 0 };
-  toast(CONSEIL_IMPRESSION, null, null, 15000);
-  lancerImpression(pagesTest(dec));
+  lancerImpression(pagesTest(dec), 'Mémodex – test d’alignement');
 }
 
 // ================= Fichiers =================
