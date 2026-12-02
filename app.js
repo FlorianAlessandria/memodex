@@ -377,7 +377,8 @@ const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); i
 // simples transformations : rien à redessiner, le mouvement reste fluide même sur un téléphone.
 // Le calque de lumière, agrandi, balaie la carte d'un bord à l'autre comme sous la souris ; les
 // paillettes restent fixes et brillent plus quand la carte penche.
-const BALAYAGE = { rare: 30, 'full-art': 30, secrete: 30, promo: 30, holo: 15, '': 20 };   // % du calque agrandi
+// (% du calque agrandi ; toujours une marge, pour que son bord n'entre jamais dans la carte)
+const BALAYAGE = { rare: 24, 'full-art': 24, secrete: 24, promo: 24, holo: 14, '': 18 };
 const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton')], pail: el.querySelector('.c3-cp') });
 function inclinerVite(el, x, y, force) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;

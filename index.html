@@ -111,7 +111,8 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3.gyro[data-r=rare] .c3-foil,.c3.gyro[data-r=full-art] .c3-foil,.c3.gyro[data-r=secrete] .c3-foil,.c3.gyro[data-r=promo] .c3-foil{background-size:120% 120%}
 .c3.gyro[data-r=holo] .c3-foil{background-size:90% 90%}
 .c3.gyro .c3-carton{background-size:100% 100%}
-.c3.gyro .c3-pail{animation:none}
+/* au téléphone, la dérive au repos s'arrête : sinon, ajoutée au glissement, elle ferait voir le bord du calque */
+.c3.gyro .c3-foil,.c3.gyro .c3-pail,.c3.gyro .c3-carton{animation:none}
 /* étoiles qui scintillent : secrète, promo */
 .c3-etoiles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;display:block}
 .c3.vivant .c3-etoiles{will-change:transform}
@@ -129,7 +130,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 [role=button]:focus-visible,.etagere-booster:focus-visible{outline:3px solid #E8C46A;outline-offset:3px;border-radius:8px}
 
 /* ---------- Étagère : une armoire qui se remplit ---------- */
-#vEtagere{background:radial-gradient(ellipse at 50% -10%,#FBF3E2 0,#EFE4CC 55%,#E5D6B8 100%)}
+#vEtagere{background:radial-gradient(ellipse 130% 95% at 50% -10%,#FBF3E2 0,#EFE4CC 55%,#E5D6B8 100%) #E5D6B8}
 .etagere-zone{max-width:1360px;margin:0 auto;padding:6px 18px 60px}
 .etagere-zone .titreVue{padding:16px 8px 16px;max-width:none}
 .armoire{position:relative;margin:0 auto;width:max-content;max-width:100%;filter:drop-shadow(0 26px 30px rgba(60,35,10,.35))}
@@ -169,7 +170,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .emplacement .offert:hover{background:#FFF0C2;transform:translateX(-50%) scale(1.05)}
 .plaque.prepa{background:linear-gradient(#E4E1DA,#B9B4A9 60%,#9F998D);color:#3A3630}
 /* ---------- Plein écran (booster, loupe) ---------- */
-.plein{position:fixed;inset:0;z-index:20;background:radial-gradient(circle at 50% 42%,#34457C 0,#1B2650 55%,#0E1530 100%);color:#FFF3DA;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;opacity:0;transition:opacity .35s ease}
+.plein{position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse 85% 54% at 50% 42%,#34457C 0,#1B2650 55%,#0E1530 100%) #0E1530;color:#FFF3DA;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;opacity:0;transition:opacity .35s ease}
 .plein.visible{opacity:1}
 .plein:not(.visible){pointer-events:none}
 .plein::before{content:"";position:absolute;inset:0;background-image:radial-gradient(circle,rgba(232,196,106,.55) 1px,transparent 1.5px),radial-gradient(circle,rgba(201,211,242,.35) 1px,transparent 1.5px);background-size:90px 90px,53px 53px;background-position:0 0,25px 31px;opacity:.45;pointer-events:none}
@@ -257,7 +258,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 #lInfo b{font-family:Fredoka,sans-serif;font-weight:600;font-size:18px;color:#FFF3DA}
 
 /* ---------- Classeur ---------- */
-#vClasseur{background:radial-gradient(ellipse at 50% 35%,#F1E8D5,#DCCDAF);flex-direction:column;overflow:hidden}
+#vClasseur{background:radial-gradient(ellipse 95% 58% at 50% 35%,#F1E8D5,#DCCDAF) #DCCDAF;flex-direction:column;overflow:hidden}
 .cl-barre{flex:none;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;padding:12px 16px 0}
 .cl-barre select{border:1px solid var(--ligne);border-radius:999px;padding:7px 12px;background:#fff;font-weight:700;max-width:80vw}
 #clPage{font-weight:800;color:var(--doux);font-size:13px}
@@ -389,7 +390,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .couv-coin.b{bottom:0;border-bottom-right-radius:var(--rc);clip-path:polygon(100% 0,100% 100%,0 100%)}
 
 /* ---------- Toutes les cartes ---------- */
-#vCartes{background:linear-gradient(#F6EFE0,#EFE6D2)}
+#vCartes{background:linear-gradient(#F6EFE0,#EFE6D2 85%) #EFE6D2}
 .tc-filtres{position:sticky;top:0;z-index:4;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 26px;background:rgba(246,239,224,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--ligne)}
 .tc-recherche{flex:1 1 260px;min-width:180px;position:relative}
 .tc-recherche input{width:100%;border:1px solid var(--ligne);border-radius:999px;padding:9px 14px 9px 38px;background:#fff;font-weight:700;outline:none;transition:border-color .2s,box-shadow .2s}
@@ -694,6 +695,7 @@ html:has(body[data-vue=etagere]){background:#E5D6B8}
 html:has(body[data-vue=classeur]){background:#DCCDAF}
 html:has(body[data-vue=cartes]){background:#EFE6D2}
 html:has(.plein.visible){background:#0E1530}
+html:has(dialog.large[open]){background:var(--panneau)}
 header{padding-top:calc(8px + env(safe-area-inset-top));padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
 .etagere-zone{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
 #tcContenu{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
