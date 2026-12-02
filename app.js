@@ -333,7 +333,7 @@ const ETOILES_SVG = (() => {
   function f2(n) { return Math.round(n * 10) / 10; }
 })();
 function couchesFx(r) {
-  if (!r) return '<div class="c3-fx c3-carton"></div>';   // carte simple : un léger reflet de carton
+  if (!r) return '<div class="c3-fx c3-cadre c3-cc"><div class="c3-carton"></div></div>';   // carte simple : un léger reflet de carton
   let h = '<div class="c3-fx c3-cadre c3-cf"><div class="c3-foil"></div></div>';
   if (r === 'holo' || r === 'full-art' || r === 'secrete') h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';
   if (r === 'secrete' || r === 'promo') h += ETOILES_SVG;
@@ -352,6 +352,7 @@ function majFx(el, r) {
   const inn = el.querySelector('.c3-in');
   inn.querySelectorAll(':scope>.c3-fx,:scope>.c3-etoiles').forEach(x => x.remove());
   inn.insertAdjacentHTML('beforeend', couchesFx(r));
+  el._couches = null;
 }
 const borne = v => Math.min(1, Math.max(0, v));
 function incliner(el, x, y, force) {
@@ -367,10 +368,28 @@ function incliner(el, x, y, force) {
 }
 function relacher(el) {
   if (!el) return;
+  lacherVite(el);
   el.classList.remove('actif');
   ['--rx', '--ry', '--mx', '--my', '--o'].forEach(k => el.style.removeProperty(k));
 }
-const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); if (r.width) incliner(el, borne((e.clientX - r.left) / r.width), borne((e.clientY - r.top) / r.height), force); };
+const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); if (r.width) (e.pointerType === 'mouse' ? incliner : inclinerVite)(el, borne((e.clientX - r.left) / r.width), borne((e.clientY - r.top) / r.height), force); };
+// Inclinaison rapide (téléphone : gyroscope, doigt). La carte tourne et ses reflets glissent par
+// de simples transformations : rien à redessiner, le mouvement reste fluide même sur un téléphone.
+const couchesDe = el => el._couches || (el._couches = [...el.querySelectorAll('.c3-foil,.c3-pail,.c3-carton')]);
+function inclinerVite(el, x, y, force) {
+  const inn = el && el.querySelector('.c3-in'); if (!inn) return;
+  force = force || 12;
+  if (!el.classList.contains('gyro')) { el.classList.add('gyro', 'actif'); el.style.setProperty('--o', '1'); el._couches = null; }
+  inn.style.transform = `rotateY(${((x - 0.5) * force).toFixed(2)}deg) rotateX(${((0.5 - y) * force * 0.85).toFixed(2)}deg) scale(var(--sc,1))`;
+  const t = `${((0.5 - x) * 26).toFixed(2)}% ${((0.5 - y) * 26).toFixed(2)}%`;
+  for (const f of couchesDe(el)) f.style.translate = t;
+}
+function lacherVite(el) {
+  if (!el || !el.classList.contains('gyro')) return;
+  const inn = el.querySelector('.c3-in'); if (inn) inn.style.transform = '';
+  for (const f of couchesDe(el)) f.style.translate = '';
+  el.classList.remove('gyro', 'actif'); el.style.removeProperty('--o'); el._couches = null;
+}
 // Relief au survol de la souris, pour toutes les cartes d'une zone.
 function brancherSurvol(zone, force, sel) {
   let cur = null;
@@ -406,26 +425,37 @@ function brancherRelief(zone, trouver, force) {
 const Gyro = (() => {
   const dispo = matchMedia('(hover: none) and (pointer: coarse)').matches && 'DeviceOrientationEvent' in window;
   const sources = [];               // [trouver, force], dans l'ordre de priorité
-  let ecoute = false, refus = false, mesure = null, raf = 0, cible = null, base = null, vide = 0, doigt = false;
+  let ecoute = false, refus = false, cible = null, force = 12, base = null, vide = 0, doigt = false;
+  let voulu = null, actuel = null, boucle = 0, prec = 0;
+  const borneG = v => Math.max(-0.5, Math.min(0.5, v));
   function trouverCible() { for (const [t, f] of sources) { const el = t(); if (el && el.isConnected) return [el, f]; } return null; }
-  function surOrientation(e) { if (e.beta == null || e.gamma == null) return; mesure = e; if (!raf) raf = requestAnimationFrame(appliquer); }
-  function appliquer() {
-    raf = 0;
-    const m = mesure; if (!m) return;
+  // Chaque mesure donne seulement la position voulue ; la carte la rejoint en douceur, image par image.
+  function surOrientation(e) {
+    if (e.beta == null || e.gamma == null) return;
     const c = doigt ? null : trouverCible();
-    if (!c) { if (cible && !doigt) relacher(cible); cible = null; if (++vide > 180) arreter(); return; }
+    if (!c) { if (cible && !doigt) lacherVite(cible); cible = null; if (++vide > 150) arreter(); return; }
     vide = 0;
-    const [el, force] = c, b = m.beta, g = m.gamma;
-    if (el !== cible) { if (cible) relacher(cible); cible = el; base = null; }
-    // au premier relevé, ou après un saut (téléphone presque vertical), on repart de là
+    const b = e.beta, g = e.gamma;
+    if (c[0] !== cible) { if (cible) lacherVite(cible); cible = c[0]; force = c[1]; base = null; actuel = null; }
+    // au premier relevé, ou après un saut (téléphone presque vertical), on repart de là ;
+    // ensuite, le « tout droit » suit très doucement la façon de tenir le téléphone
     if (!base || Math.abs(g - base.g) > 70 || Math.abs(b - base.b) > 70) base = { b, g };
-    base.b += (b - base.b) * 0.015; base.g += (g - base.g) * 0.015;
-    const x = 0.5 + Math.max(-0.5, Math.min(0.5, (g - base.g) / 40));
-    const y = 0.5 + Math.max(-0.5, Math.min(0.5, (b - base.b) / 40));
-    incliner(el, x, y, force);
+    base.b += (b - base.b) * 0.005; base.g += (g - base.g) * 0.005;
+    voulu = { x: 0.5 + borneG((g - base.g) / 40), y: 0.5 + borneG((b - base.b) / 40) };
+    if (!boucle) { prec = 0; boucle = requestAnimationFrame(animer); }
+  }
+  function animer(t) {
+    boucle = 0;
+    if (!cible || !voulu || !cible.isConnected) return;
+    const dt = prec ? Math.min(50, t - prec) : 16; prec = t;
+    const k = 1 - Math.exp(-dt / 70);
+    if (!actuel) actuel = { x: 0.5, y: 0.5 };
+    actuel.x += (voulu.x - actuel.x) * k; actuel.y += (voulu.y - actuel.y) * k;
+    inclinerVite(cible, actuel.x, actuel.y, force);
+    if (Math.abs(voulu.x - actuel.x) + Math.abs(voulu.y - actuel.y) > 0.0006) boucle = requestAnimationFrame(animer);
   }
   function lancer() { if (ecoute) return; ecoute = true; vide = 0; base = null; window.addEventListener('deviceorientation', surOrientation); }
-  function arreter() { if (!ecoute) return; ecoute = false; window.removeEventListener('deviceorientation', surOrientation); if (cible) relacher(cible); cible = null; mesure = null; }
+  function arreter() { if (!ecoute) return; ecoute = false; window.removeEventListener('deviceorientation', surOrientation); if (cible) lacherVite(cible); cible = null; voulu = actuel = null; }
   function demander() {
     if (!dispo || refus) return;
     const D = window.DeviceOrientationEvent;
@@ -434,7 +464,7 @@ const Gyro = (() => {
   }
   // Un toucher sur un booster ou une carte : c'est le moment de demander (il faut un geste).
   if (dispo) document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.etagere-booster,.poche,.tc-carte,#ouverture,#loupe,#apercu')) demander(); }, true);
-  return { dispo, demander, brancher: (trouver, force) => sources.push([trouver, force]), doigt: v => { doigt = v; if (v && cible) cible = null; } };
+  return { dispo, demander, brancher: (trouver, f) => sources.push([trouver, f]), doigt: v => { doigt = v; if (v) { cible = null; actuel = null; } } };
 })();
 
 // ================= Petites animations =================
@@ -1602,8 +1632,9 @@ const parDouble = () => (!estMobile() && $('#clLivre').clientWidth >= 900 ? 2 : 
 // Une feuille mesure 3,6 × 4,65 largeurs de carte : la bande perforée, 3 × 3 poches, les soudures.
 const RP = 3.6 / 4.65;
 function tailleClasseur(n) {
-  const livre = $('#clLivre'), mob = estMobile();
-  const W = livre.clientWidth - (mob ? 16 : 2 * (50 + 16) + 20), H = livre.clientHeight - (mob ? 76 : 26);
+  const livre = $('#clLivre'), mob = estMobile(), cs = getComputedStyle(livre);
+  // la hauteur utile : sans les marges intérieures (dont la barre d'accueil de l'iPhone) ni les boutons du téléphone
+  const W = livre.clientWidth - (mob ? 16 : 2 * (50 + 16) + 20), H = livre.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (mob ? 54 : 0);
   const kRw = n === 2 ? 0.085 : 0.06, kCp = 0.055;
   const pw = Math.max(130, Math.floor(Math.min(W / (n + kRw + n * kCp), H / (1 / RP + 2 * kCp))));
   const r = $('#clReliure').style;
