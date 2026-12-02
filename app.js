@@ -373,23 +373,31 @@ function relacher(el) {
   ['--rx', '--ry', '--mx', '--my', '--o'].forEach(k => el.style.removeProperty(k));
 }
 const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); if (r.width) (e.pointerType === 'mouse' ? incliner : inclinerVite)(el, borne((e.clientX - r.left) / r.width), borne((e.clientY - r.top) / r.height), force); };
-// Inclinaison rapide (téléphone : gyroscope, doigt). La carte tourne et ses reflets glissent par
-// de simples transformations : rien à redessiner, le mouvement reste fluide même sur un téléphone.
-const couchesDe = el => el._couches || (el._couches = [...el.querySelectorAll('.c3-foil,.c3-pail,.c3-carton')]);
+// Inclinaison rapide (téléphone : gyroscope, doigt). La carte tourne et sa lumière glisse par de
+// simples transformations : rien à redessiner, le mouvement reste fluide même sur un téléphone.
+// Le calque de lumière, agrandi, balaie la carte d'un bord à l'autre comme sous la souris ; les
+// paillettes restent fixes et brillent plus quand la carte penche.
+const BALAYAGE = { rare: 30, 'full-art': 30, secrete: 30, promo: 30, holo: 15, '': 20 };   // % du calque agrandi
+const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton')], pail: el.querySelector('.c3-cp') });
 function inclinerVite(el, x, y, force) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;
   force = force || 12;
   if (!el.classList.contains('gyro')) { el.classList.add('gyro', 'actif'); el.style.setProperty('--o', '1'); el._couches = null; }
   inn.style.transform = `rotateY(${((x - 0.5) * force).toFixed(2)}deg) rotateX(${((0.5 - y) * force * 0.85).toFixed(2)}deg) scale(var(--sc,1))`;
-  const t = `${((0.5 - x) * 26).toFixed(2)}% ${((0.5 - y) * 26).toFixed(2)}%`;
-  for (const f of couchesDe(el)) f.style.translate = t;
+  const a = BALAYAGE[el.dataset.r || ''] || 20, c = couchesDe(el);
+  const t = `${((0.5 - x) * 2 * a).toFixed(2)}% ${((0.5 - y) * 2 * a).toFixed(2)}%`;
+  for (const f of c.lum) f.style.translate = t;
+  if (c.pail) c.pail.style.opacity = (0.3 + 0.6 * Math.min(1, Math.hypot(x - 0.5, y - 0.5) * 2.6)).toFixed(3);
 }
 function lacherVite(el) {
   if (!el || !el.classList.contains('gyro')) return;
   const inn = el.querySelector('.c3-in'); if (inn) inn.style.transform = '';
-  for (const f of couchesDe(el)) f.style.translate = '';
+  const c = couchesDe(el);
+  for (const f of c.lum) f.style.translate = '';
+  if (c.pail) c.pail.style.opacity = '';
   el.classList.remove('gyro', 'actif'); el.style.removeProperty('--o'); el._couches = null;
 }
+
 // Relief au survol de la souris, pour toutes les cartes d'une zone.
 function brancherSurvol(zone, force, sel) {
   let cur = null;
