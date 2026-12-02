@@ -1397,7 +1397,7 @@ async function ouvrirBooster(k) {
   // D'abord le booster entier, seul : il est dessiné (invisible) avant de s'envoler. Ses deux
   // morceaux pour la déchirure et les cartes du dessus de la pile se préparent ensuite,
   // pendant qu'il flotte.
-  $('#oScene').innerHTML = `<div class="o-stage prepare" id="oStage"><div class="o-table" id="oTable"><div class="o-rayons" id="oRayons"></div><div class="o-label" id="oLabel"></div></div>` +
+  $('#oScene').innerHTML = `<div class="o-stage prepare" id="oStage"><div class="o-table" id="oTable"><div class="o-rayons" id="oRayons"></div></div>` +
     `<div class="o-paquet" id="oPaquet" role="button" tabindex="0" aria-label="Ouvrir le booster"><div class="o-bloc" id="oBloc"><div class="o-ombre"></div><div class="o-entier">${M.boosterFace(O.cfg, O.p + 'e')}</div></div><div class="o-ligne">${M.boosterTrait(graineDe(k))}</div></div></div>`;
   $('#oAide').innerHTML = `<span>${O.cartes.length ? 'Touche le booster pour l’ouvrir' : 'Ce booster est encore vide.'}</span>`;
   $('#oActions').innerHTML = O.cartes.length ? '' : '<button class="btn primaire desktop" type="button" data-act="atelier">Ajouter des cartes</button>';
@@ -1533,7 +1533,7 @@ async function retourner(el) {
   majAideOuverture(true);
   O.occupe = false;
 }
-// L'apparition d'une carte spéciale : halo, rayons, étincelles et étiquette ne durent qu'un
+// L'apparition d'une carte spéciale : halo, rayons et étincelles ne durent qu'un
 // instant ; ensuite, il ne reste que la carte et ses reflets.
 let revele = 0;
 function reveler(el, r, niv) {
@@ -1545,10 +1545,8 @@ function reveler(el, r, niv) {
   puis(niv >= 3 ? 1150 : 800, () => el.classList.remove('brille'));
   if (!niv) return;
   const box = $('#oTable').getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, w = box.width;
-  const lab = $('#oLabel'); lab.dataset.r = r; lab.textContent = NOMS_FX[r] || ''; lab.classList.add('on');
   const ray = $('#oRayons');
   puis(niv >= 3 ? 1500 : 1150, () => ray.classList.remove('on'));
-  puis(niv >= 3 ? 2300 : 1800, () => lab.classList.remove('on'));
   el.animate([{ scale: 1 }, { scale: 1 + 0.025 * niv }, { scale: 1 }], { duration: 520, easing: 'ease-out' });
   if (r === 'rare') eclats(x, y, { n: 16, couleurs: ['#FFFFFF', '#E4EEFF', '#C9D3F2'], portee: w * 0.75, duree: 900 });
   else if (r === 'promo') { ray.className = 'o-rayons pastel on'; eclats(x, y, { n: 28, etoiles: true, couleurs: ['#FFC2EA', '#C2EFFF', '#FFF0B8', '#D9C6FF'], portee: w * 0.9, duree: 1100 }); }
@@ -1571,7 +1569,7 @@ async function avancer() {
   const j = O.jeton;
   relacher(el.querySelector('.c3'));
   el.classList.add('partie'); el.style.zIndex = 30;
-  $('#oLabel').classList.remove('on'); $('#oRayons').className = 'o-rayons';
+  $('#oRayons').className = 'o-rayons';
   el.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(-72vw,-4vh) rotate(-16deg)', opacity: 0 }], { duration: 560, easing: 'cubic-bezier(.5,0,.75,.3)', fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
   O.i++;
   if (O.i >= O.cartes.length) { await attendre(380); O.occupe = false; recap(); return; }

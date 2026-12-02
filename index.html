@@ -236,12 +236,6 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .o-carte.retournee .o-lueur{transition-duration:.9s}
 .chargement{position:absolute;inset:0;border-radius:6.35%/4.55%;background:linear-gradient(110deg,#2E3D6E 30%,#3E4F86 50%,#2E3D6E 70%);background-size:220% 100%;animation:charge 1.2s linear infinite}
 @keyframes charge{to{background-position:-220% 0}}
-.o-label{position:absolute;left:50%;bottom:calc(100% + 16px);transform:translateX(-50%) scale(.6);opacity:0;white-space:nowrap;padding:6px 16px;border-radius:999px;font-family:Fredoka,sans-serif;font-weight:600;font-size:17px;letter-spacing:.03em;background:rgba(255,255,255,.12);color:#FFF3DA;border:1px solid rgba(255,255,255,.25);transition:transform .45s cubic-bezier(.2,1.6,.4,1),opacity .3s;z-index:20;pointer-events:none}
-.o-label.on{transform:translateX(-50%) scale(1);opacity:1}
-.o-label[data-r=holo]{background:linear-gradient(90deg,#ff7ac8,#ffd27a,#7dffcf,#7ab8ff,#c79bff);color:#22305A;border:none}
-.o-label[data-r=full-art],.o-label[data-r=secrete]{background:linear-gradient(#FFF0B8,#E8C46A 60%,#C9A24C);color:#3A2A00;border:none;box-shadow:0 0 24px rgba(255,214,120,.7)}
-.o-label[data-r=secrete]{font-size:21px;padding:8px 22px}
-.o-label[data-r=promo]{background:linear-gradient(90deg,#d79bff,#ff9bd6);color:#2A1640;border:none}
 .o-flash{position:fixed;inset:0;background:radial-gradient(circle,#FFFDF0,rgba(255,240,190,.6) 40%,transparent 75%);pointer-events:none;z-index:30;opacity:0;will-change:opacity}
 .o-recap{width:100%;max-height:100%;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:22px;padding:22px 24px 12px;align-content:center;justify-content:center}
 .o-recap .c3{cursor:pointer}
