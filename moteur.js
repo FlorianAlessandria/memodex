@@ -1100,10 +1100,16 @@ function rendreSecrete(card, ctx, p) {
     out += zoneCapacites(card, theme, ink, 50, 404, top + 12, 260, rgba(ink, 0.25)).svg;
     out += stats(card, theme, ink, 50, 404, 600, rgba(ink, 0.25), true);
   } else if (isCit) {
-    const c0 = citationSur(card, C, p, 120, 630, ink, C.fonce, !aImage);
-    top = c0.debut - 18;
-    const basP = aImage ? 648 : Math.min(648, c0.fin + 24);
-    out += panneauVerre(p, 36, top, 432, basP - top, 14, card.image, { c: C.c }, 0.7, '#FFFFFF') + c0.svg;
+    if (aImage) {
+      const c0 = citationSur(card, C, p, 120, 630, ink, C.fonce);
+      top = c0.debut - 18;
+      out += panneauVerre(p, 36, top, 432, 648 - top, 14, card.image, { c: C.c }, 0.7, '#FFFFFF') + c0.svg;
+    } else {
+      // sans photo : pas de cadre, la phrase en blanc sur le fond, entre deux filets arc-en-ciel
+      const c0 = citationSur(card, C, p, 150, 600, '#FFFFFF', '#FFE7A8', true);
+      const filet = y => `<rect x="172" y="${f1(y - 1.3)}" width="66" height="2.6" rx="1.3" fill="url(#${p}arcx)"/><rect x="266" y="${f1(y - 1.3)}" width="66" height="2.6" rx="1.3" fill="url(#${p}arcx)"/>` + etoile4(252, y, 8, '#FFFFFF', 0.95);
+      out += filet(c0.debut - 26) + c0.svg + filet(c0.fin + 26);
+    }
   } else {
     const tb = texteAtoutSur(card, null, ink, 240, 400);
     if (!tb.ok) warn.push('effet');
