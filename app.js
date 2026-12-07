@@ -3481,3 +3481,28 @@ try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock
   nettoyerImages();
 })();
 })();
+
+// ================= Nouvelle version =================
+// L'application installée sur le téléphone garde parfois l'ancienne version en mémoire. Au lancement
+// et à chaque retour dans l'application, on regarde la version en ligne : si elle a changé, on
+// recharge (une seule fois par version) avec une adresse neuve, que rien n'a encore gardé.
+(() => {
+  const meta = document.querySelector('meta[name="memodex-version"]');
+  if (!meta || location.protocol === 'file:' || !window.fetch) return;
+  const ici = meta.content;
+  let enCours = false;
+  async function verifier() {
+    if (enCours) return; enCours = true;
+    try {
+      const r = await fetch(location.pathname + '?verif=' + Date.now(), { cache: 'no-store' });
+      const m = r.ok && /<meta name="memodex-version" content="([^"]+)"/.exec(await r.text());
+      if (m && m[1] !== ici && sessionStorage.getItem('memodex-maj') !== m[1]) {
+        sessionStorage.setItem('memodex-maj', m[1]);
+        location.replace(location.pathname + '?v=' + m[1] + location.hash);
+      }
+    } catch (e) { /* hors ligne : on garde la version présente */ }
+    enCours = false;
+  }
+  verifier();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') verifier(); });
+})();
