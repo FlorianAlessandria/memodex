@@ -1129,7 +1129,7 @@ function rendreSecrete(card, ctx, p) {
   // Le texte est posé directement sur la photo ; dessous, un fondu de la couleur de la carte
   // (thème pour un Moment, catégorie pour un atout). Une citation n'a pas de photo : sa phrase,
   // en grand, en tient lieu, sur un fond de sa couleur traversé de lumière.
-  const fondu = atout ? shade(C.c, 0.55) : shade(theme.c, 0.62);
+  const fondu = atout ? shade(C.c, 0.45) : shade(theme.c, 0.5);   // des fondus clairs et transparents : la photo reste visible
   const W = '#FFFFFF', doux = 'rgba(255,255,255,0.88)', clair = atout ? tint(C.c, 0.62) : tint(theme.c, 0.62);
   const X0 = 42, LW = 420, XD = X0 + LW;   // une seule marge pour tout le texte
   let out = bordurePrisme(p);
@@ -1145,7 +1145,7 @@ function rendreSecrete(card, ctx, p) {
   out += `<defs><linearGradient id="${p}arcy" x1="0" y1="0" x2="1" y2="0">${ARC_STOPS}</linearGradient></defs>`;
   // ---- haut : fondu, puis l'en-tête
   // des fondus assez transparents pour laisser voir la photo, assez denses pour lire le texte
-  out += fonduHaut(p, 'vh', card.infos && !isCit ? 124 : 100, fondu, isCit ? 0.8 : 0.66, 22, 460);
+  out += fonduHaut(p, 'vh', card.infos && !isCit ? 124 : 100, fondu, isCit ? 0.8 : 0.56, 22, 460);
   let r = 11; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   for (let i = 0; i < 6; i++) { const side = i % 2, x = side ? 466 + rnd() * 8 : 30 + rnd() * 8, y = 170 + rnd() * 230; out += etoile4(x, y, 2.5 + rnd() * 3, '#FFFFFF', 0.85); }
   const evo = !atout && (card.stade === 'evolution-1' || card.stade === 'evolution-2');
@@ -1203,7 +1203,7 @@ function rendreSecrete(card, ctx, p) {
       top = y;
     }
   }
-  out += fonduBas(p, 'vb', top - 4, fondu, isCit ? 0.94 : 0.8, 22, 460) + `<rect x="${X0}" y="${f1(top - 12)}" width="${LW}" height="1.6" rx="0.8" fill="url(#${p}arcy)" opacity="0.9"/>`;
+  out += fonduBas(p, 'vb', top - 4, fondu, isCit ? 0.94 : 0.7, 22, 460) + `<rect x="${X0}" y="${f1(top - 12)}" width="${LW}" height="1.6" rx="0.8" fill="url(#${p}arcy)" opacity="0.9"/>`;
   // citation : les guillemets encadrent la zone de la phrase, dans ses coins
   if (isCit) { const gq = fnt('F', 700, 120); out += T(X0 - 4, 228, '«', gq, C.c, { opacity: 0.16 }) + (tamponAuto(card) ? '' : T(XD + 4, top - 32, '»', gq, C.c, { opacity: 0.16, anchor: 'end' })); }
   out += bas;

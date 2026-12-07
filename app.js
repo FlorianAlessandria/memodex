@@ -337,11 +337,12 @@ const svgBoosterOuvert = (serie, k) => M.boosterOuvert(boosterCfg(serie), prefix
 const svgSymbole = (sym, taille) => `<svg class="symb" viewBox="0 0 24 24" width="${taille}" height="${taille}" aria-hidden="true">${M.symbole(sym, 0, 0, 24)}</svg>`;
 // ================= Cartes vivantes =================
 // Partout (booster, toutes les cartes, loupe, atelier, classeur), une carte a du relief : elle
-// s'incline sous la souris ou le doigt. Son reflet est toujours là et s'avive quand elle bouge ; sur
-// téléphone, il glisse quand on incline le téléphone (la carte, elle, reste droite : c'est le
-// téléphone qui penche). Le reflet dépend seulement de la rareté, il n'y a rien à choisir : commune
-// (léger reflet de carton), peu commune et rare (un reflet de lumière qui glisse, plus franc sur la
-// rare), holo (reflet irisé et paillettes), full art (reflet nacré), secrète (reflet de prisme et étoiles).
+// s'incline sous la souris ou le doigt, et au gyroscope pour une grande carte (loupe, booster, aperçu
+// de l'atelier). Son reflet est toujours là et s'avive quand elle bouge. Il dépend seulement de la
+// rareté, il n'y a rien à choisir, et il est d'autant plus travaillé que la carte est rare : commune
+// (léger reflet de carton), peu commune (reflet d'argent), rare (reflet d'or doublé d'un filet), holo
+// (reflet irisé sur une nappe d'arc-en-ciel pâle), full art (reflet de nacre sur une nappe nacrée),
+// secrète (deux prismes, un éclair qui passe et des étoiles).
 // À l'impression, rien : un film se pose ensuite.
 const RARETES_FX = ['peu-commune', 'rare', 'holo', 'full-art', 'secrete'];
 const rareteFx = c => (!c || c.categorie === 'theme' || !RARETES_FX.includes(c.rarete) ? '' : c.rarete);
@@ -359,9 +360,9 @@ const ETOILES_SVG = (() => {
 })();
 function couchesFx(r) {
   if (!r) return '<div class="c3-fx c3-cadre c3-cc"><div class="c3-carton"></div></div>';   // carte simple : un léger reflet de carton
-  let h = '<div class="c3-fx c3-cadre c3-cf"><div class="c3-foil"></div></div>';
-  if (r === 'holo') h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';   // paillettes
-  if (r === 'secrete') h += ETOILES_SVG;
+  let h = '<div class="c3-fx c3-cadre c3-cf"><div class="c3-foil"></div></div>';   // le reflet
+  if (['holo', 'full-art', 'secrete'].includes(r)) h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';   // la nappe, en sens contraire
+  if (r === 'secrete') h += '<div class="c3-fx c3-cadre c3-cg"><div class="c3-glint"></div></div>' + ETOILES_SVG;   // l'éclair et les étoiles
   return h;
 }
 // Une carte vivante. svg peut être vide : il sera mis plus tard dans .c3-svg.
@@ -383,7 +384,7 @@ function majFx(el, r, c) {
 const borne = v => Math.min(1, Math.max(0, v));
 function incliner(el, x, y, force) {
   if (!el) return;
-  force = force || 12;
+  force = force == null ? 12 : force;   // 0 : la carte ne penche pas (classeur), seul son reflet suit
   el.classList.add('actif');
   const s = el.style;
   s.setProperty('--rx', ((x - 0.5) * force).toFixed(2) + 'deg');
@@ -405,15 +406,17 @@ const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); i
 // s'avive d'autant plus que la carte penche ; tenue droite, il revient à son éclat de repos.
 // (% du calque agrandi ; toujours une marge, pour que son bord n'entre jamais dans la carte)
 const BALAYAGE = { 'peu-commune': 24, rare: 24, holo: 24, 'full-art': 24, secrete: 24, '': 18 };
-const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton')], fx: [...el.querySelectorAll('.c3-fx')] });
-function inclinerVite(el, x, y, force) {
+const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton')], nappe: [...el.querySelectorAll('.c3-pail')], fx: [...el.querySelectorAll('.c3-fx')] });
+// gyro : la lumière glisse du côté où l'on penche le téléphone (au doigt, comme à la souris, à l'opposé)
+function inclinerVite(el, x, y, force, gyro) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;
   force = force == null ? 12 : force;
   if (!el.classList.contains('gyro')) { el.classList.add('gyro', 'actif'); el._couches = null; }
   inn.style.transform = `rotateY(${((x - 0.5) * force).toFixed(2)}deg) rotateX(${((0.5 - y) * force * 0.85).toFixed(2)}deg) scale(var(--sc,1))`;
   const a = BALAYAGE[el.dataset.r || ''] || 20, c = couchesDe(el);
-  const t = `${((0.5 - x) * 2 * a).toFixed(2)}% ${((0.5 - y) * 2 * a).toFixed(2)}%`;
-  for (const f of c.lum) f.style.translate = t;
+  const k = gyro ? -1 : 1, dx = (0.5 - x) * 2 * a * k, dy = (0.5 - y) * 2 * a * k;
+  for (const f of c.lum) f.style.translate = `${dx.toFixed(2)}% ${dy.toFixed(2)}%`;
+  for (const f of c.nappe) f.style.translate = `${(-dx * 0.6).toFixed(2)}% ${(-dy * 0.6).toFixed(2)}%`;
   // l'intensité est posée sur les calques seuls (pas sur la carte : rien d'autre à recalculer)
   el._o = Math.min(1, Math.hypot(x - 0.5, y - 0.5) * 3.2).toFixed(3);
   for (const f of c.fx) f.style.setProperty('--o', el._o);
@@ -422,7 +425,7 @@ function lacherVite(el) {
   if (!el || !el.classList.contains('gyro')) return;
   const inn = el.querySelector('.c3-in'); if (inn) inn.style.transform = '';
   const c = couchesDe(el);
-  for (const f of c.lum) f.style.translate = '';
+  for (const f of c.lum.concat(c.nappe)) f.style.translate = '';
   // le reflet s'éteint en douceur : la carte reprend son intensité du moment, puis la laisse retomber
   el.style.transition = 'none'; el.style.setProperty('--o', el._o || 0); getComputedStyle(el).getPropertyValue('--o'); el.style.transition = '';
   for (const f of c.fx) f.style.removeProperty('--o');
@@ -457,11 +460,11 @@ function brancherRelief(zone, trouver, force) {
 }
 
 // ================= Gyroscope (téléphone) =================
-// Sur téléphone, pas de souris : c'est en inclinant le téléphone qu'on fait glisser le reflet des
-// cartes, comme avec une vraie carte en main. La carte ne tourne pas à l'écran (c'est déjà le
-// téléphone qui penche). Une grande carte (loupe, booster, aperçu agrandi) suit seule le téléphone ;
-// sinon, ce sont toutes les cartes vivantes à l'écran. Le « tout droit » est la façon dont le
-// téléphone est tenu au départ ; il suit ensuite, très lentement, la main. Sur iPhone,
+// Sur téléphone, pas de souris : c'est en inclinant le téléphone qu'on incline la grande carte (loupe,
+// booster, aperçu de l'atelier) et que son reflet glisse, du côté où l'on penche. Sans grande carte,
+// les cartes à l'écran (grilles, classeur) restent droites : seul leur reflet suit le téléphone.
+// Le « tout droit » est la façon dont le téléphone est tenu au départ ; il suit ensuite, très
+// lentement, la main. Sur iPhone,
 // l'autorisation est demandée une fois, au premier toucher sur un booster ou une carte.
 const Gyro = (() => {
   const dispo = matchMedia('(hover: none) and (pointer: coarse)').matches && 'DeviceOrientationEvent' in window;
@@ -477,7 +480,7 @@ const Gyro = (() => {
     vuGroupe = t;
     const neuf = cible || doigt ? [] : [...document.querySelectorAll('.c3.vivant')].filter(el => el.offsetParent && visibleA(el.getBoundingClientRect()));
     for (const el of groupe) if (!neuf.includes(el)) lacherVite(el);
-    if (actuel) for (const el of neuf) if (!groupe.includes(el)) inclinerVite(el, actuel.x, actuel.y, 0);
+    if (actuel) for (const el of neuf) if (!groupe.includes(el)) inclinerVite(el, actuel.x, actuel.y, 0, true);
     groupe = neuf;
   }
   // Chaque mesure donne seulement la pose voulue ; les cartes la rejoignent en douceur, image par image.
@@ -504,9 +507,9 @@ const Gyro = (() => {
     const k = 1 - Math.exp(-dt / 70);
     if (!actuel) actuel = { x: 0.5, y: 0.5 };
     actuel.x += (voulu.x - actuel.x) * k; actuel.y += (voulu.y - actuel.y) * k;
-    // la carte ne tourne pas à l'écran (c'est le téléphone qui penche, comme une vraie carte en main) : seul son reflet glisse
-    if (cible) { if (!cible.isConnected) return; inclinerVite(cible, actuel.x, actuel.y, 0); }
-    else for (const el of groupe) inclinerVite(el, actuel.x, actuel.y, 0);
+    // la grande carte penche avec le téléphone ; dans les grilles et le classeur, les cartes restent droites et seul leur reflet glisse
+    if (cible) { if (!cible.isConnected) return; inclinerVite(cible, actuel.x, actuel.y, force, true); }
+    else for (const el of groupe) inclinerVite(el, actuel.x, actuel.y, 0, true);
     if (Math.abs(voulu.x - actuel.x) + Math.abs(voulu.y - actuel.y) > 0.0006) boucle = requestAnimationFrame(animer);
   }
   function lacherTout() { if (cible) lacherVite(cible); cible = null; for (const el of groupe) lacherVite(el); groupe = []; }
@@ -519,7 +522,7 @@ const Gyro = (() => {
     else lancer();
   }
   // Un toucher sur un booster ou une carte : c'est le moment de demander (il faut un geste).
-  if (dispo) document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.etagere-booster,.poche,.tc-carte,#ouverture,#loupe,#apercu')) demander(); }, true);
+  if (dispo) document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.etagere-booster,.poche,.tc-carte,#ouverture,#loupe,#apercu,#cartes .carte-item')) demander(); }, true);
   // Une fois autorisé, le gyroscope reprend à chaque changement de vue (il s'arrête quand aucune carte n'est à l'écran).
   if (dispo) window.addEventListener('hashchange', () => { if (accorde) lancer(); });
   return { dispo, demander, brancher: (trouver, f) => sources.push([trouver, f]), doigt: v => { doigt = v; if (v) { cible = null; actuel = null; for (const el of groupe) lacherVite(el); groupe = []; } } };
@@ -1099,7 +1102,8 @@ let majMiniApercu = () => {};
     else if (ap.classList.contains('grand')) { e.stopPropagation(); reduire(); }
   });
   fond.addEventListener('click', reduire);
-  Gyro.brancher(() => (ap.classList.contains('grand') ? ap : null), 10);
+  // au téléphone, l'aperçu de la carte suit le gyroscope dès qu'il est à l'écran (sauf pendant qu'on déplace l'image)
+  Gyro.brancher(() => (atelierVisible() && vue === 'recto' && mode === 'une' && !glisseImage && carteCourante() && (ap.classList.contains('grand') || visibleA(ap.getBoundingClientRect())) ? ap : null), 10);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && ap.classList.contains('grand')) { e.preventDefault(); reduire(); } });
   window.addEventListener('hashchange', () => { if (ap.classList.contains('grand')) reduire(); else majMiniApercu(); });
 })();
