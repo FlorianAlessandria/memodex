@@ -166,8 +166,16 @@ function cadre(x, y, w, h, b) {
     `<rect x="${x + b + 0.75}" y="${y + b + 0.75}" width="${w - 2 * b - 1.5}" height="${h - 2 * b - 1.5}" fill="none" stroke="#F7E3A6" stroke-width="1.5"/>`;
 }
 function bandeauPromo(box, p) {
-  const cx = box.x + box.w - 39, cy = box.y + 31;
-  return `<defs><clipPath id="${p}pr"><rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}"/></clipPath></defs><g clip-path="url(#${p}pr)"><g transform="translate(${cx} ${cy}) rotate(38)"><rect x="-85" y="-10" width="170" height="26" fill="#2A0E18" fill-opacity="0.3"/><rect x="-85" y="-13" width="170" height="26" fill="#6A2F45"/><path d="M-85 -12.25H85M-85 12.25H85" stroke="#E8C46A" stroke-width="1.5"/>${T(0, 5.2, 'PROMO', fnt('F', 700, 15, false, 3), '#FFE7A8', { anchor: 'middle' })}</g></g>`;
+  const cx = box.x + box.w - 46, cy = box.y + 44, n = 18;
+  SCEAU = { x: cx, y: cy };   // le tampon éventuel s'écarte du macaron
+  let d = '';
+  for (let i = 0; i < 2 * n; i++) { const a = Math.PI * i / n - Math.PI / 2, k = i % 2 ? 29.6 : 33.5; d += (i ? 'L' : 'M') + f1(Math.cos(a) * k) + ' ' + f1(Math.sin(a) * k); }
+  let e = '';
+  for (let i = 0; i < 10; i++) { const a = Math.PI * i / 5 - Math.PI / 2, k = i % 2 ? 3.3 : 7.8; e += (i ? 'L' : 'M') + f1(Math.cos(a) * k) + ' ' + f1(Math.sin(a) * k - 7); }
+  return `<defs><linearGradient id="${p}mpo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF3C4"/><stop offset="0.45" stop-color="#E8C46A"/><stop offset="1" stop-color="#A87F2A"/></linearGradient></defs>` +
+    `<g transform="translate(${f1(cx)} ${f1(cy)}) rotate(-12)"><path d="${d}Z" fill="#2A0E18" fill-opacity="0.28" transform="translate(0 2.5)"/><path d="${d}Z" fill="url(#${p}mpo)" stroke="#8A6A22" stroke-width="0.8"/>` +
+    `<circle r="24.5" fill="#6A2F45"/><circle r="21.6" fill="none" stroke="#E8C46A" stroke-width="1.2"/><path d="${e}Z" fill="#FFE7A8"/>` +
+    T(0, 12.5, 'PROMO', fnt('F', 700, 10.5, false, 1.4), '#FFE7A8', { anchor: 'middle' }) + `</g>`;
 }
 function plaqueInfos(text, cx, y, maxW) {
   const r = fitLine(text, fnt('N', 800, 12.5, true), 12.5, 10, maxW - 44);
@@ -280,20 +288,21 @@ function pied(card, ctx, x0, w, base, theme, ink, o) {
     s += T(right - sw, base, num, f, ink, { anchor: 'end' });
     s += symbole(ctx.symbole || MOIS[(ctx.mois || 11) - 1], right - sw - tw - 20, base - 12, 15, ctx.p);
   }
-  if (card.rarete && RAR[card.rarete]) s += symboleRarete(RAR[card.rarete], right, base - 11, 13);
+  if (card.rarete && RAR[card.rarete]) s += symboleRarete(RAR[card.rarete], right, base - 11, 13, o.clair);
   return s;
 }
 
 // ================= Zone talent + capacités =================
-function zoneCapacites(card, theme, ink, x0, w, top, maxH, divider) {
+function zoneCapacites(card, theme, ink, x0, w, top, maxH, divider, o) {
+  o = o || {};
   const items = [];
   if (card.talent && card.talent.actif) items.push({ type: 'talent', nom: card.talent.nom || '', texte: card.talent.texte || '' });
   (card.capacites || []).forEach(cp => { if (cp && (cp.nom || cp.texte || (cp.cout && cp.cout.length))) items.push({ type: 'cap', nom: cp.nom || '', texte: cp.texte || '', valeur: cp.valeur || '', cout: cp.cout || [] }); });
   if (!items.length) return { svg: '', h: 0, ok: true };
   // La taille du texte descend jusqu'à 10 ; les titres, pastilles et espaces rétrécissent avec elle.
   let best = null;
-  for (let s = 16.5; s >= 10; s -= 0.5) {
-    const k = Math.max(0.66, Math.min(1, s / 16.5)), lh = s >= 13 ? 1.28 : 1.22, gap = 10 * Math.max(0.6, k);
+  for (let s = 16.5; s >= (o.min || 10); s -= 0.5) {
+    const k = Math.max(o.min ? 0.56 : 0.66, Math.min(1, s / 16.5)), lh = s >= 13 ? 1.28 : 1.22, gap = 10 * Math.max(0.6, k);
     const ns = Math.max(14, Math.min(23, 23 * s / 16.5));
     const tf = fnt('N', 500, s), maxL = s >= 13 ? 3 : 4;
     let h = 0, ok = true;
@@ -361,14 +370,15 @@ function renderBase(card, ctx) {
   const theme = TH[card.theme] || THEMES[0];
   const fullArt = (card.rarete === 'full-art' || card.rarete === 'secrete') && cat !== 'theme';
   const rare = card.rarete === 'rare';
-  const vif = rare || cat === 'theme' || (cat === 'citation' && fullArt);
+  const holo = card.rarete === 'holo' && cat !== 'theme';
+  const vif = rare || holo || cat === 'theme' || (cat === 'citation' && fullArt);
   const ink = theme.ink;
   const divider = tint(shade(theme.c, 0.12), 0.25);
   let out = bordureRarete(card, p);
 
   // ---------- Carte thème ----------
   if (cat === 'theme') {
-    out += fondInterieur(theme, true, p, card.reverse ? reverseFond(theme.c, GLYPHS[theme.glyph], p, card.reverse) : null);
+    out += fondInterieur(theme, true, p);
     out += etiquette('CARTE THÈME', theme.k, null, 38, 34).svg;
     out += T(466, 51, ctx.numero || '', fnt('N', 900, 12, false, 0.7), theme.k, { anchor: 'end' });
     const nf = fitLine(theme.nom, fnt('F', 700, 46), 46, 28, 420);
@@ -391,25 +401,27 @@ function renderBase(card, ctx) {
   if (cat === 'moment') {
     const evo = card.stade === 'evolution-1' || card.stade === 'evolution-2';
     if (fullArt) out += fondInterieur(theme, false, p, imageDans(card.image, { x: 22, y: 22, w: 460, h: 660 }, p, theme, { placeholder: 'Ajoute une image (pleine carte)', mini: true }));
-    else out += fondInterieur(theme, vif, p, card.reverse ? reverseFond(theme.c, GLYPHS[theme.glyph], p, card.reverse) : null);
+    else out += fondInterieur(theme, vif, p);
     // image + cadre
     let extra = 0, bas = 0;
-    if (!fullArt && card.imageAuto) {
+    if (!fullArt) {
       const z0 = zoneCapacites(card, theme, ink, 37, 430, 357, 196, divider);
       bas = card.petitePhrase ? 0 : 48;
       extra = Math.max(0, Math.floor(196 - z0.h - (z0.h ? 2 : -4))) + bas;
     }
-    const fenM = { x: 43, y: 88, w: 418, h: 238 + extra };
+    // Holo : la photo sans cadre, sur toute la largeur, du haut de la carte jusqu'au bas du cadre des autres
+    const fenM = holo ? { x: 22, y: 22, w: 460, h: 310 + extra } : { x: 43, y: 88, w: 418, h: 238 + extra };
     if (!fullArt) {
-      out += imageDans(card.image, fenM, p, theme);
-      out += cadre(37, 82, 430, 250 + extra);
-      if (card.promo) out += bandeauPromo(fenM, p);
+      if (holo) out += `<g clip-path="url(#${p}int)">${imageDans(card.image, fenM, p, theme)}</g>` + bordPhotoHolo(fenM.y + fenM.h, p);
+      else out += imageDans(card.image, fenM, p, theme) + cadreRarete(card, 37, 82, 430, 250 + extra, 0, p);
+      if (card.promo) out += bandeauPromo(holo ? { x: 22, y: 86, w: 460, h: fenM.h - 64 } : fenM, p);
     }
     // en-tête
     const hx0 = fullArt ? 40 : 37, hx1 = fullArt ? 464 : 467;
     const hy = fullArt ? 30 : 29, hh = evo ? 56 : 50;
     if (fullArt && card.promo) out += bandeauPromo({ x: 22, y: 30 + hh, w: 460, h: 560 }, p);
-    if (fullArt) out += gravureCadre(shade(theme.c, 0.1), p) + panneauVerre(p, 30, 30, 444, hh, 10, card.image, theme, 0.46);
+    if (fullArt) out += panneauVerre(p, 30, 30, 444, hh, 10, card.image, theme, 0.46);
+    if (holo) out += panneauVerre(p, 27, 26, 450, hh + 6, 12, card.image, theme, 0.5);
     const cy = hy + hh / 2;
     out += badge(theme, hx1 - 40, cy - 20, 40);
     const psf = fnt('F', 700, 30), psw = width(card.ps || '', psf);
@@ -462,24 +474,17 @@ function renderBase(card, ctx) {
     } else {
       // bloc bas
       const x0 = 42, w = 420;
-      const z = zoneCapacites(card, theme, ink, x0, w, 0, 210, divider);
-      if (!z.ok) warn.push('capacites');
-      const pp = card.petitePhrase ? fitBlock(card.petitePhrase, fnt('N', 500, 14, true), 14, 11.5, w, 2, 1.3) : null;
-      if (pp && !pp.ok) warn.push('petitePhrase');
-      const ppH = pp ? pp.lines.length * pp.f.size * 1.3 + 8 : 0;
-      const blockH = 8 + (z.h ? z.h + 6 : 0) + 46 + ppH + 24;
-      const top = 674 - blockH;
-      out += panneauVerre(p, 30, top, 444, blockH, 10, card.image, theme, 0.5);
-      if (z.h) { const zz = zoneCapacites(card, theme, ink, x0, w, top + 8, 210, divider); out += zz.svg; }
-      out += stats(card, theme, ink, x0, w, top + 8 + (z.h ? z.h + 6 : 0), divider, !!z.h);
-      if (pp) out += `<path d="M${x0} ${f1(674 - 24 - ppH + 1)}H${x0 + w}" stroke="${divider}" stroke-width="1"/>` + TL(x0, 674 - 24 - ppH + 5 + pp.f.size * 0.95, pp.lines, pp.f, ink, 1.3);
+      const B = blocMoment(card, theme, ink, x0, w, 674 - 26, divider, { ppInk: rgba(ink, 0.85), haut: TIERS });
+      if (!B.ok) warn.push('capacites');
+      const top = B.top - 10;
+      out += panneauVerre(p, 30, top, 444, 674 - top, 10, card.image, theme, 0.5) + B.svg;
       out += pied(card, ctx, x0, w, 674 - 9, theme, ink);
       if (!(card.image && card.image.data) && top - 34 - 92 > 96) out += marqueurImage(theme.c, 252, (92 + top - 34) / 2 - 4);
       var tamponFA = { x: 376, y: Math.max(150, Math.min(220, (92 + top - 34) / 2)) };
       if (card.infos) {
         const f = fitLine(card.infos, fnt('N', 800, 12.5, true), 12.5, 10, 400);
         const tw = width(card.infos, f.f) + 24;
-        out += `<rect x="${f1(466 - tw)}" y="${f1(top - 30)}" width="${f1(tw)}" height="22" rx="11" fill="#2E2A3A" fill-opacity="0.72"/>` + T(466 - tw / 2, top - 15, card.infos, f.f, '#FFF3DA', { anchor: 'middle' });
+        out += `<rect x="${f1(474 - tw)}" y="${f1(top - 30)}" width="${f1(tw)}" height="22" rx="11" fill="#2E2A3A" fill-opacity="0.72"/>` + T(474 - tw / 2, top - 15, card.infos, f.f, '#FFF3DA', { anchor: 'middle' });
       }
     }
     return { svg: out, warn, fen: fullArt ? { x: 22, y: 22, w: 460, h: 660 } : fenM, tampon: fullArt ? tamponFA : null };
@@ -519,10 +524,9 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
   const ink = '#262B31', slate = '#4A525B';
   const pleine = fullArt && !isCit;
   // Full art d'une citation : la photo choisie sert de fond (la phrase passe dans un panneau de verre)
-  const citPhoto = fullArt && isCit && !!(card.image && card.image.data);
+  const citPhoto = false;
   const img = pleine || citPhoto ? imageDans(card.image, { x: 22, y: 22, w: 460, h: 660 }, p, { c: C.c }, { placeholder: 'Ajoute une image (pleine carte)', mini: true }) : null;
-  out += fondAtout(C, rare, p, img || (card.reverse && !isCit ? reverseFond(C.c, `<g>${iconeAtout(cat, C.c, '#FFFFFF')}</g>`, p, card.reverse) : null));
-  if (pleine) out += gravureCadre(C.c, p);
+  out += fondAtout(C, rare, p, img);
   if (pleine && card.promo) out += bandeauPromo({ x: 22, y: 110, w: 460, h: 572 }, p);
 
   // En-tête dans le bandeau (ajouté après l'image, avec le bandeau)
@@ -552,10 +556,10 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
   if (isCit && (card.infos || (card.citation && card.citation.auteur))) tete.push({ type: 'cit', date: card.infos || '', auteur: card.citation && card.citation.auteur ? '— ' + card.citation.auteur : '' });
   const teteH = tete.length ? 26 : 0;
   const textes = isCit ? (card.citation && card.citation.contexte ? [['CONTEXTE', card.citation.contexte]] : []) : [[null, card.effet1 || ''], [null, card.effet2 || '']];
-  const topMin = pleine || citPhoto ? 140 : panneauStd;
+  const topMin = pleine ? TIERS : panneauStd;
   const maxH = panneauBas - topMin - 30 - teteH;
   let chosen = null;
-  for (let s = 18; s >= 13; s -= 0.5) {
+  for (let s = 18; s >= (pleine ? 10.5 : 13); s -= 0.5) {
     const s2 = Math.max(13, s - 1.5);
     let h = 0; const parts = [];
     textes.forEach(([lab, txt], i) => {
@@ -576,14 +580,16 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
   const citVide = isCit && !tete.length && !chosen.parts.length;
   // citation longue : la boîte de la phrase grandit d'elle-même quand le panneau du bas a de la place
   const citLongue = isCit && !fullArt && !card.imageAuto && fitBlock(card.citation && card.citation.phrase || '', fnt('F', 600, 30), 30, 18, 298, 5, 1.18, 190).f.size < 24;
-  const extra = !fullArt && (card.imageAuto || citVide || citLongue) ? Math.max(0, Math.floor(panneauBas - panneauStd - (citVide ? -8 : besoin))) : 0;
+  const extra = !fullArt || citPleine ? Math.max(0, Math.floor(panneauBas - panneauStd - (citVide ? -8 : besoin))) : 0;
   const pTop = citVide ? panneauBas : pleine || citPhoto ? Math.max(topMin, panneauBas - besoin) : panneauStd + extra;
   const pH = panneauBas - pTop;
 
   // Image (ou phrase pour une citation)
   // La fenêtre commence sous le bandeau (y 100) ; sa partie visible commence vers y 112 à 124.
-  const fen = { x: 43, y: 100, w: 418, h: 242 + extra };
-  const vis = { x: 43, y: 122, w: 418, h: 220 + extra };
+  const holo = card.rarete === 'holo';
+  const fen = holo ? { x: 22, y: 22, w: 460, h: 326 + extra } : { x: 43, y: 100, w: 418, h: 242 + extra };
+  const vis = holo ? { x: 37, y: 122, w: 430, h: 226 + extra } : { x: 43, y: 122, w: 418, h: 220 + extra };
+  const promoBox = holo ? { x: 22, y: 122, w: 460, h: fen.h - 100 } : { x: 43, y: 110, w: 418, h: fen.y + fen.h - 110 };
   if (isCit && citPhoto) {
     const qr = fitCentre(card.citation && card.citation.phrase || '', fnt('F', 600, 32), 32, 16, 330, 6, 1.18, Math.max(60, pTop - 12 - 136 - 46));
     if (!qr.ok) warn.push('phrase');
@@ -594,9 +600,10 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
     out += TL(252, yP + 23 + qr.f.size * 0.9, qr.lines, qr.f, ink, 1.18, { anchor: 'middle' });
     if (card.promo) out += bandeauPromo({ x: 22, y: 110, w: 460, h: 572 }, p);
   } else if (isCit) {
-    const box = citPleine ? { x: 37, y: 136, w: 430, h: citVide ? panneauBas - 152 : 300 } : vis;
+    const box0 = citPleine ? { x: 37, y: 136, w: 430, h: citVide ? panneauBas - 152 : 300 + extra } : vis;
+    const box = card.tampon && card.tampon.modele ? Object.assign({}, box0, { h: box0.h - 58 }) : box0;
     if (!citPleine) {
-      out += cadreArgent(37, 94, 430, 254 + extra);
+      if (!holo) out += cadreRarete(card, 37, 94, 430, 254 + extra, 10.5, p);
       out += `<defs><pattern id="${p}lig" width="10" height="26" patternUnits="userSpaceOnUse" y="${box.y + 8}"><rect width="10" height="1.5" fill="${C.c}" fill-opacity="0.14"/></pattern></defs><rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="#FFFDF8"/><rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="url(#${p}lig)"/>`;
     }
     // guillemets dans les coins, hors de la colonne de texte
@@ -607,22 +614,23 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
     if (!qr.ok) warn.push('phrase');
     const th = qr.lines.length * qr.f.size * 1.18;
     out += TL(box.x + box.w / 2, box.y + box.h / 2 - th / 2 + qr.f.size * 0.9, qr.lines, qr.f, ink, 1.18, { anchor: 'middle' });
-    if (!citPleine) out += `<rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="none" stroke="#F5F7F9" stroke-width="1.5"/>`;
-    if (card.promo) out += bandeauPromo(citPleine ? { x: 22, y: 110, w: 460, h: 572 } : { x: 43, y: 110, w: 418, h: fen.y + fen.h - 110 }, p);
+    if (!citPleine) out += holo ? bordPhotoHolo(fen.y + fen.h, p) : `<rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="none" stroke="#F5F7F9" stroke-width="1.5"/>`;
+    if (card.promo) out += bandeauPromo(citPleine ? { x: 22, y: 110, w: 460, h: 572 } : promoBox, p);
   } else if (!fullArt) {
-    out += cadreArgent(37, 94, 430, 254 + extra);
-    out += imageDans(card.image, Object.assign({ rx: 6 }, fen), p, { c: C.c });
-    out += `<rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="none" stroke="#F5F7F9" stroke-width="1.5"/>`;
-    if (card.promo) out += bandeauPromo({ x: 43, y: 110, w: 418, h: fen.y + fen.h - 110 }, p);
+    if (holo) out += `<g clip-path="url(#${p}int)">${imageDans(card.image, fen, p, { c: C.c })}</g>` + bordPhotoHolo(fen.y + fen.h, p);
+    else out += cadreRarete(card, 37, 94, 430, 254 + extra, 10.5, p) + imageDans(card.image, Object.assign({ rx: 6 }, fen), p, { c: C.c }) +
+      `<rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="none" stroke="#F5F7F9" stroke-width="1.5"/>`;
+    if (card.promo) out += bandeauPromo(promoBox, p);
     if (card.infos) {
       const f = fitLine(card.infos, fnt('N', 800, 12, true), 12, 10, 380);
       const tw = width(card.infos, f.f) + 24;
-      out += `<rect x="${fen.x + 8}" y="${fen.y + fen.h - 30}" width="${f1(tw)}" height="22" rx="11" fill="#262B31" fill-opacity="0.72"/>` + T(fen.x + 8 + tw / 2, fen.y + fen.h - 14.8, card.infos, f.f, '#FFFFFF', { anchor: 'middle' });
+      const ix = holo ? 37 : fen.x + 8;
+      out += `<rect x="${ix}" y="${fen.y + fen.h - 30}" width="${f1(tw)}" height="22" rx="11" fill="#262B31" fill-opacity="0.72"/>` + T(ix + tw / 2, fen.y + fen.h - 14.8, card.infos, f.f, '#FFFFFF', { anchor: 'middle' });
     }
   }
 
   // Bandeau et en-tête, par-dessus l'image
-  out += bandeauAtout(C, p) + entete;
+  out += (pleine ? bandeauAtoutVerre(C, p) : bandeauAtout(C, p)) + entete;
 
   // Panneau de texte
   const filig = Math.min(4.2, Math.max(0, (pH - 24) / 24));
@@ -651,15 +659,15 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
     out += `<rect x="${f1(467 - tw)}" y="${f1(pTop - 30)}" width="${f1(tw)}" height="22" rx="11" fill="#262B31" fill-opacity="0.72"/>` + T(467 - tw / 2, pTop - 15, card.infos, f.f, '#FFFFFF', { anchor: 'middle' });
   }
   // Bandeau de règle
-  out += `<rect x="37" y="${f1(regleTop + 1.5)}" width="430" height="${f1(regleH)}" rx="7" fill="#1E2830" fill-opacity="0.2"/><rect x="37" y="${f1(regleTop)}" width="430" height="${f1(regleH)}" rx="7" fill="${C.fonce}"/>` +
+  out += `<rect x="37" y="${f1(regleTop + 1.5)}" width="430" height="${f1(regleH)}" rx="7" fill="#1E2830" fill-opacity="0.2"/><rect x="37" y="${f1(regleTop)}" width="430" height="${f1(regleH)}" rx="7" fill="${C.fonce}"${pleine ? ' fill-opacity="0.8"' : ''}/>` +
     T(49, regleTop + 15, titreRegle, fitLine(titreRegle, fnt('N', 900, 10.5, false, 1.05), 10.5, 8, 406).f, C.clair) + TL(49, regleTop + 22 + rr.f.size, rr.lines, rr.f, '#FFFFFF', 1.25);
 
   // Pied
   if (pleine || citPhoto) out += panneauVerre(p, 30, 657, 444, 21, 8, card.image, { c: C.c }, 0.55, '#FFFFFF');
   if (pleine && !(card.image && card.image.data) && pTop - 34 - 124 > 96) out += marqueurImage(C.c, 252, (124 + pTop - 34) / 2 - 4);
   out += pied(card, ctx, 37, 430, 671.5, null, slate);
-  const tamponA = isCit ? (citPhoto ? { x: 376, y: 170 } : { x: 388, y: panneauBas - (pH > 0 ? 62 : 70) }) : pleine ? { x: 376, y: Math.max(160, Math.min(220, (124 + pTop - 34) / 2)) } : null;
-  return { svg: out, warn, fen: isCit ? (citPhoto ? { x: 22, y: 22, w: 460, h: 660 } : null) : (pleine ? { x: 22, y: 22, w: 460, h: 660 } : fen), tampon: tamponA };
+  const tamponA = isCit ? (citPleine ? { x: 405, y: 136 + (citVide ? panneauBas - 152 : 300 + extra) - 48, echelle: 0.82 } : { x: fen.x + fen.w - 62, y: fen.y + fen.h - 50, echelle: 0.82 }) : pleine ? { x: 376, y: Math.max(160, Math.min(220, (124 + pTop - 34) / 2)) } : null;
+  return { svg: out, warn, fen: isCit ? (citPleine ? null : fen) : (pleine ? { x: 22, y: 22, w: 460, h: 660 } : fen), tampon: tamponA };
 }
 
 // ================= Verso =================
@@ -718,7 +726,7 @@ function boosterParts(cfg, p) {
       ? t(126, 34, 'THÈMES', 'Nunito', 900, 2.6, '#E8C46A', mid + ' letter-spacing="0.9"') + `<path d="M118 37 H134" stroke="#D9B864" stroke-opacity="0.6" stroke-width="0.3"/>` +
         THEMES.map((th, i) => badge(th, 112.4, 40.2 + i * 6.3, 4.8) + t(119.4, f1(43.6 + i * 6.3), th.nom, 'Nunito', 700, 2.3, '#FFF3DA')).join('')
       : t(126, 34, 'RARETÉS', 'Nunito', 900, 2.6, '#E8C46A', mid + ' letter-spacing="0.9"') + `<path d="M118 37 H134" stroke="#D9B864" stroke-opacity="0.6" stroke-width="0.3"/>` +
-        RARETES.map((r, i) => `<use href="#${p}rb-${r.id}" transform="translate(112.6 ${f1(40.4 + i * 6.3)}) scale(0.1)"/>` + t(118.6, f1(43.6 + i * 6.3), r.id === 'illustration-speciale' ? 'Illus. spéciale' : r.nom, 'Nunito', 700, 2.25, '#FFF3DA')).join('')) +
+        RARETES.map((r, i) => `<use href="#${p}rb-${r.id}" transform="translate(112.6 ${f1(41.4 + i * 7.5)}) scale(0.11)"/>` + t(119.4, f1(44.9 + i * 7.5), r.nom, 'Nunito', 700, 2.4, '#FFF3DA')).join('')) +
     t(126, 100, 'COLLECTION DE MOMENTS', 'Nunito', 800, 1.9, '#9FAAD0', mid + ' letter-spacing="0.3"') +
     `<rect x="0" y="0" width="144" height="10" fill="url(#${p}bcr)"/><rect x="0" y="108" width="144" height="10" fill="url(#${p}bcr)"/><path d="M0 10 H144 M0 108 H144" stroke="#8A6A22" stroke-width="0.3"/>` +
     (cfg.face ? '' : `<path d="M144 0 L152 4 V114 L144 118 Z" fill="url(#${p}bha)"/>` + `<text x="148.4" y="59" text-anchor="middle" font-family="Nunito" font-weight="900" font-size="2.4" letter-spacing="0.8" fill="#8C8C8C" transform="rotate(90 148.4 59)">COLLE</text>` +
@@ -812,23 +820,15 @@ function boosterTrait(graine) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 0 72 118" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="${l}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" fill="none" stroke="#FFF1C2" stroke-opacity="0.55" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="${l}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" fill="none" stroke="#FFFFFF" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
-// ================= Raretés et options (décembre 2026) =================
-// Bordure par rareté, Full art, Illustration, Illustration spéciale, Gravure, Secrète (prisme),
-// options Reverse à motif, Tampon et Panorama. Ce bloc est inséré dans moteur.js par editeur_v2.py.
+// ================= Raretés et options (décembre 2026, v3) =================
+// Six raretés, chacune avec sa bordure, sa mise en page et son effet : Commune, Peu commune, Rare
+// (photo encadrée), Holo (grande photo sans cadre), Full art (photo pleine carte, verre dépoli),
+// Secrète (prisme, texte posé sur la photo). Options : Promo, Tampon, Panorama.
+// Ce bloc est inséré dans moteur.js par editeur_v2.py.
 const PLEINE = { x: 22, y: 22, w: 460, h: 660 };
-const RARETES_SECRETES = ['illustration', 'illustration-speciale', 'gravure', 'secrete'];
-const RARETES_PLEINES = ['illustration', 'illustration-speciale', 'gravure', 'secrete'];
+const RARETES_SECRETES = ['secrete'];
+const RARETES_PLEINES = ['secrete'];
 
-// --- Gravure : la photo dans une seule matière ---
-const LUM = '<feColorMatrix type="matrix" values="0.3 0.59 0.11 0 0  0.3 0.59 0.11 0 0  0.3 0.59 0.11 0 0  0 0 0 1 0"/>';
-FILTRES.or = { nom: 'Or', interne: true, svg: LUM + '<feComponentTransfer><feFuncR type="table" tableValues="0.22 0.52 0.83 0.96 1"/><feFuncG type="table" tableValues="0.14 0.37 0.66 0.86 0.97"/><feFuncB type="table" tableValues="0.04 0.12 0.27 0.55 0.84"/></feComponentTransfer>' };
-FILTRES.argent = { nom: 'Argent', interne: true, svg: LUM + '<feComponentTransfer><feFuncR type="table" tableValues="0.08 0.32 0.62 0.86 1"/><feFuncG type="table" tableValues="0.09 0.34 0.64 0.88 1"/><feFuncB type="table" tableValues="0.11 0.38 0.69 0.91 1"/></feComponentTransfer>' };
-FILTRES.arc = { nom: 'Arc-en-ciel', interne: true, svg: LUM + '<feComponentTransfer><feFuncR type="linear" slope="0.8" intercept="0.2"/><feFuncG type="linear" slope="0.8" intercept="0.2"/><feFuncB type="linear" slope="0.8" intercept="0.2"/></feComponentTransfer>' };
-const METAUX = {
-  or: { nom: 'Or', lisere: '#C9A24C', filtre: 'or', voile: '#2E2006', texte: '#FBE9B0', accent: '#F2D07A', bord: ['#7A5A18', '#F7E3A2', '#C9A24C', '#FFF6D2', '#8A6A22'], filet: '#F4DD98' },
-  argent: { nom: 'Argent', lisere: '#A9B0B8', filtre: 'argent', voile: '#121519', texte: '#F4F6F8', accent: '#D6DCE3', bord: ['#5E6670', '#F2F4F7', '#A9B0B8', '#FFFFFF', '#6B737D'], filet: '#E9EDF2' },
-  arc: { nom: 'Arc-en-ciel', lisere: '#D4B8FF', filtre: 'arc', voile: '#251E4A', texte: '#FFFFFF', accent: '#FFE7F4', bord: ['#F7A8C8', '#FFE7A1', '#A8EFC9', '#A8D8FF', '#D4B8FF'], filet: '#FFFFFF', arc: true }
-};
 const ARC_STOPS = '<stop offset="0" stop-color="#FF7AB6"/><stop offset="0.25" stop-color="#FFD36E"/><stop offset="0.5" stop-color="#7CE0A8"/><stop offset="0.75" stop-color="#6EC1FF"/><stop offset="1" stop-color="#B98CFF"/>';
 
 // --- Petits outils ---
@@ -858,47 +858,109 @@ function symbolePrisme(x, y, size) {
   return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">${ARC_STOPS}</linearGradient></defs><g transform="translate(${f1(x)} ${f1(y)}) scale(${f1(size / 24)})"><circle cx="12" cy="12" r="11.5" fill="url(#${id})"/><circle cx="12" cy="12" r="10.6" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1"/><path d="M12 4.8l2.1 4.3 4.7.7-3.4 3.3.8 4.7L12 15.6l-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="#FFFFFF"/></g>`;
 }
 const largeurRarete = (r, size) => (!r ? 0 : r.etoiles ? r.etoiles * size * 1.05 : size);
-function symboleRarete(r, xDroite, y, size) {
+function symboleRarete(r, xDroite, y, size, clair) {
   if (!r) return '';
+  // sur un fond sombre (Secrète, panorama), le petit symbole des raretés courantes passe en clair
+  if (clair && !r.prisme && !['full-art', 'holo'].includes(r.id)) return rareteSym(r, xDroite - size, y, size).replace('fill="#2C241B"', 'fill="#FFF6E6"');
   if (r.etoiles) { let s = ''; const k = size * 1.05; for (let i = 0; i < r.etoiles; i++) s += etoileOr(xDroite - (r.etoiles - i) * k, y, size); return s; }
   if (r.prisme) return symbolePrisme(xDroite - size, y, size);
   return rareteSym(r, xDroite - size, y, size);
 }
 
 // --- Bordure selon la rareté ---
+// ================= v3 : une identité visuelle par rareté =================
+// La rareté se lit à la bordure (une matière chacune), à la mise en page et à la finition ;
+// le type se lit au corps de la carte (motif du thème, bandeau d'atout).
+const TIERS = 469; // 704 − 704/3 : haut maximal du texte de jeu sur une carte pleine image
+const PLEIN = 'x="-24" y="-24" width="552" height="752"';
+const lisere2 = (c1, c2) => `<rect x="9" y="9" width="486" height="686" rx="25" fill="none" stroke="${c1}" stroke-width="2.4"/><rect x="11.5" y="11.5" width="481" height="681" rx="23" fill="none" stroke="${c2}" stroke-width="1"/>`;
+function degrade(p, id, stops, x2, y2) { return `<linearGradient id="${p}${id}" x1="0" y1="0" x2="${x2 == null ? 1 : x2}" y2="${y2 == null ? 1 : y2}">${stops.map((c, i) => `<stop offset="${f1(i / (stops.length - 1))}" stop-color="${c}"/>`).join('')}</linearGradient>`; }
 function bordureRarete(card, p) {
-  const r = card.rarete || 'commune', cat = card.categorie || 'moment';
-  if (cat === 'theme' || !['rare', 'holo', 'full-art', 'illustration', 'illustration-speciale'].includes(r)) return bordure(false, p);
-  const hach = a => `<pattern id="${p}bh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="#FFFFFF" fill-opacity="${a}"/></pattern>`;
-  const fond = (defs, fill, a, extra) => `<defs>${defs}${hach(a)}</defs><rect x="-24" y="-24" width="552" height="752" fill="${fill}"/>${extra || ''}<rect x="-24" y="-24" width="552" height="752" fill="url(#${p}bh)"/>`;
-  const lisere = (c1, c2) => `<rect x="9" y="9" width="486" height="686" rx="25" fill="none" stroke="${c1}" stroke-width="2.4"/><rect x="11.5" y="11.5" width="481" height="681" rx="23" fill="none" stroke="${c2}" stroke-width="1"/>`;
-  const grad = (id, stops, x2, y2) => `<linearGradient id="${p}${id}" x1="0" y1="0" x2="${x2 || 1}" y2="${y2 || 1}">${stops.map((c, i) => `<stop offset="${f1(i / (stops.length - 1))}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  const r = (card.categorie || 'moment') === 'theme' ? 'theme' : (card.rarete || 'commune');
   switch (r) {
-    case 'rare': return bordure(false, p) + lisere('#FFF3C4', '#B88F33');
-    case 'holo': return fond(grad('bg', ['#D5DCE4', '#FFFFFF', '#C3CCD7', '#F4F7FA', '#B9C3CF']) + grad('bi', ['#FF9AD0', '#FFE58A', '#9AF0C4', '#9AD4FF', '#C9A8FF'], 1, 0.4), `url(#${p}bg)`, 0.35,
-      `<rect x="-24" y="-24" width="552" height="752" fill="url(#${p}bi)" opacity="0.32"/>`) + lisere('#FFFFFF', '#9AA6B4');
-    case 'full-art': return fond(grad('bg', ['#F3EDE2', '#FFFFFF', '#ECE4D6', '#FFFDF8', '#E4DACA']) + grad('bi', ['#FFD1E6', '#FFF3C9', '#D3F2FF'], 1, 0.6), `url(#${p}bg)`, 0.45,
-      `<rect x="-24" y="-24" width="552" height="752" fill="url(#${p}bi)" opacity="0.35"/>`) + lisere('#FFFFFF', '#C9B48A');
-    case 'illustration': return fond(grad('bg', ['#2A3A6C', '#22305A', '#1A2448']), `url(#${p}bg)`, 0.06) + lisere('#E8C46A', '#8A6A22');
-    default: return fond(grad('bg', ['#B88F33', '#F7E3A2', '#D9B864', '#FFF3C4', '#A87F2A']) +
-      `<pattern id="${p}bt" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="0.9" fill="#FFFFFF" fill-opacity="0.55"/><circle cx="7" cy="7" r="0.9" fill="#8A6A22" fill-opacity="0.35"/></pattern>`, `url(#${p}bg)`, 0.12,
-      `<rect x="-24" y="-24" width="552" height="752" fill="url(#${p}bt)"/>`) + lisere('#FFF6D2', '#8A6A22');
+    case 'commune':   // crème mat, grain de papier
+      return `<defs><pattern id="${p}gr" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r="0.7" fill="#FFFFFF" fill-opacity="0.6"/><circle cx="6.5" cy="7" r="0.6" fill="#A8946C" fill-opacity="0.32"/></pattern></defs><rect ${PLEIN} fill="#ECE2C9"/><rect ${PLEIN} fill="url(#${p}gr)"/>` + lisere2('#FFFFFF', '#C6B58C');
+    case 'peu-commune':   // argent brossé
+      return `<defs>${degrade(p, 'ag', ['#9AA3AE', '#EEF1F5', '#B3BBC5', '#FAFBFC', '#949DA8'])}<pattern id="${p}br" width="5" height="3" patternUnits="userSpaceOnUse"><rect width="5" height="0.8" fill="#FFFFFF" fill-opacity="0.32"/></pattern></defs><rect ${PLEIN} fill="url(#${p}ag)"/><rect ${PLEIN} fill="url(#${p}br)"/>` + lisere2('#FFFFFF', '#717B87');
+    case 'rare':   // or poli
+      return `<defs>${degrade(p, 'or', ['#B88F33', '#F7E3A2', '#D9B864', '#FFF3C4', '#A87F2A'])}<pattern id="${p}oh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="#FFFFFF" fill-opacity="0.16"/></pattern></defs><rect ${PLEIN} fill="url(#${p}or)"/><rect ${PLEIN} fill="url(#${p}oh)"/>` + lisere2('#FFF6D2', '#8A6A22');
+    case 'holo': {   // argent holographique : argent clair, reflets arc-en-ciel pastel, fines lignes de film holo
+      return `<defs>${degrade(p, 'ho', ['#D9DFE7', '#FFFFFF', '#CBD3DD', '#F6F8FB', '#C2CAD5'])}${degrade(p, 'hi', ['#FFB8DC', '#FFEFA8', '#B8F2D2', '#B4DEFF', '#D6C2FF', '#FFB8DC'], 1, 0.42)}<pattern id="${p}hl" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="1.3" height="9" fill="#FFFFFF" fill-opacity="0.55"/></pattern></defs>` +
+        `<rect ${PLEIN} fill="url(#${p}ho)"/><rect ${PLEIN} fill="url(#${p}hi)" opacity="0.5"/><rect ${PLEIN} fill="url(#${p}hl)"/>` + lisere2('#FFFFFF', '#8F9BAB');
+    }
+    case 'full-art': {   // nacre irisée : reflets en volutes, fines ondes, double filet champagne
+      const tache = (cx, cy, rx, ry, c, a) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${c}" fill-opacity="${a}"/>`;
+      return `<defs>${degrade(p, 'na', ['#F4F0E9', '#FFFFFF', '#EEE8E0', '#FFFEFB', '#E8E1D8'])}<filter id="${p}nf" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter><pattern id="${p}nw" width="18" height="10" patternUnits="userSpaceOnUse"><path d="M0 5Q4.5 1 9 5T18 5" fill="none" stroke="#FFFFFF" stroke-width="0.8"/></pattern></defs>` +
+        `<rect ${PLEIN} fill="url(#${p}na)"/><g filter="url(#${p}nf)">${tache(20, 110, 60, 130, '#FFBFDD', 0.42)}${tache(484, 250, 60, 140, '#BDEBFF', 0.42)}${tache(20, 500, 60, 140, '#D6C4FF', 0.42)}${tache(484, 600, 60, 120, '#FFE3A8', 0.42)}${tache(250, 4, 150, 30, '#BFF2DC', 0.4)}${tache(250, 700, 150, 30, '#FFD0C2', 0.4)}</g><rect ${PLEIN} fill="url(#${p}nw)" opacity="0.55"/>` +
+        lisere2('#FFFFFF', '#C8AE7E') +
+        // un rang de perles tout autour, juste à l'intérieur du filet
+        '<rect x="16.3" y="16.9" width="471.4" height="671.4" rx="19" fill="none" stroke="#BFAE90" stroke-width="3.6" stroke-dasharray="0 9.5" stroke-linecap="round"/><rect x="16.3" y="16.3" width="471.4" height="671.4" rx="19" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-dasharray="0 9.5" stroke-linecap="round"/>';
+    }
+    case 'secrete': return bordurePrisme(p);
+    default: return bordure(false, p);
   }
 }
-function bordureMetal(M, p) {
-  const st = M.bord.map((c, i) => `<stop offset="${f1(i / (M.bord.length - 1))}" stop-color="${c}"/>`).join('');
-  return `<defs><linearGradient id="${p}bm" x1="0" y1="0" x2="1" y2="1">${st}</linearGradient><pattern id="${p}bmh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.4" height="7" fill="#FFFFFF" fill-opacity="0.25"/></pattern></defs><rect x="-24" y="-24" width="552" height="752" fill="url(#${p}bm)"/><rect x="-24" y="-24" width="552" height="752" fill="url(#${p}bmh)"/>`;
+// Holo : la photo n'a pas de cadre ; son bord bas est un filet blanc et irisé, avec une ombre douce
+function bordPhotoHolo(y, p) {
+  return `<defs>${degrade(p, 'bph', ['#FF9ACB', '#FFE08A', '#9EEFC2', '#9AD2FF', '#C7A6FF'], 1, 0)}<linearGradient id="${p}bpo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A1E08" stop-opacity="0.24"/><stop offset="1" stop-color="#2A1E08" stop-opacity="0"/></linearGradient></defs>` +
+    `<g clip-path="url(#${p}int)"><rect x="22" y="${f1(y + 1.5)}" width="460" height="8" fill="url(#${p}bpo)"/><rect x="22" y="${f1(y - 2)}" width="460" height="3.5" fill="#FFFFFF"/><rect x="22" y="${f1(y - 1.25)}" width="460" height="2" fill="url(#${p}bph)"/></g>`;
 }
-function filetInterieur(col, a) {
-  const c = (x, y, sx, sy) => `<path d="M${x} ${y + sy * 26}V${y}H${x + sx * 26}" fill="none" stroke="${col}" stroke-width="2.2" stroke-opacity="${a}"/><path d="M${x + sx * 6} ${y + sy * 6}l${sx * 5} ${sy * 5}" stroke="${col}" stroke-width="2" stroke-opacity="${a}"/>`;
-  return `<rect x="32" y="32" width="440" height="640" rx="7" fill="none" stroke="${col}" stroke-opacity="${a * 0.75}" stroke-width="1.2"/>` + c(38, 38, 1, 1) + c(466, 38, -1, 1) + c(38, 666, 1, -1) + c(466, 666, -1, -1);
+// Cadre de la photo des cartes à cadre : de la matière de la rareté
+function cadreRarete(card, x, y, w, h, rx, p) {
+  const r = card.rarete || 'commune';
+  const C = { commune: ['#B3A27C', '#E6DAC0', '#FFFFFF'], 'peu-commune': ['#717B87', null, '#FFFFFF'], rare: ['#A98436', null, '#FFF3C4'], holo: ['#1D2350', null, `url(#${p}cfi)`] }[r] || ['#A98436', null, '#F7E3A6'];
+  const g = r === 'peu-commune' || r === 'holo' ? ['#BCC3CC', '#F4F6F9', '#A9B1BB', '#E8ECF0'] : r === 'commune' ? null : ['#C9A24C', '#F7E3A2', '#D8B65E', '#FFF3C4'];
+  const fill = g ? `url(#${p}cf)` : C[1];
+  return (g ? `<defs>${degrade(p, 'cf', g)}${r === 'holo' ? degrade(p, 'cfi', ['#FF9ACB', '#FFE08A', '#9EEFC2', '#9AD2FF', '#C7A6FF'], 1, 0.3) : ''}</defs>` : '') +
+    `<rect x="${f1(x - 0.75)}" y="${f1(y + 2.25)}" width="${f1(w + 1.5)}" height="${f1(h + 1.5)}" rx="${f1(rx + 0.75)}" fill="none" stroke="#2A1E08" stroke-opacity="0.16" stroke-width="3"/>` +
+    `<rect x="${f1(x + 3)}" y="${f1(y + 3)}" width="${f1(w - 6)}" height="${f1(h - 6)}" rx="${f1(Math.max(0, rx - 3))}" fill="none" stroke="${fill}" stroke-width="6"/>` +
+    `<rect x="${f1(x - 0.75)}" y="${f1(y - 0.75)}" width="${f1(w + 1.5)}" height="${f1(h + 1.5)}" rx="${f1(rx + 0.75)}" fill="none" stroke="${C[0]}" stroke-width="1.5"/>` +
+    `<rect x="${f1(x + 6.75)}" y="${f1(y + 6.75)}" width="${f1(w - 13.5)}" height="${f1(h - 13.5)}" rx="${f1(Math.max(0, rx - 6))}" fill="none" stroke="${C[2]}" stroke-width="1.5"/>`;
 }
-function arcOverlay(p, a) {
-  return `<defs><linearGradient id="${p}arc" x1="0" y1="0" x2="1" y2="1">${ARC_STOPS}</linearGradient></defs><rect x="22" y="22" width="460" height="660" clip-path="url(#${p}int)" fill="url(#${p}arc)" style="mix-blend-mode:color"${a ? ` opacity="${a}"` : ''}/><rect x="22" y="22" width="460" height="660" clip-path="url(#${p}int)" fill="url(#${p}arc)" opacity="0.12"/>`;
+// Full art : le bandeau de couleur de l'atout laisse voir la photo
+function bandeauAtoutVerre(C, p) {
+  return `<g clip-path="url(#${p}int)"><path d="M22 22 H482 V104 L22 116 Z" fill="${C.c}" fill-opacity="0.74"/><path d="M22 22 H482 V104 L22 116 Z" fill="url(#${p}raie2)"/><path d="M22 116 L482 104 V110 L22 122 Z" fill="${C.clair}" fill-opacity="0.8"/></g>`;
 }
-
-// --- Full art : la photo seule, bandeaux en verre dépoli (sans ornements) ---
-function gravureCadre() { return ''; }
+// Règle d'un atout sans bandeau : posée directement sur la photo (Secrète)
+function regleNue(card, C, x0, w, ink, accent) {
+  const t = card.regle != null && card.regle !== '' ? card.regle : C.regle;
+  const tt = card.titreRegle && card.titreRegle.trim() ? card.titreRegle.trim().toLocaleUpperCase('fr-FR') : C.titreRegle;
+  const rr = fitBlock(t, fnt('N', 700, 12, true), 12, 10, w, 2, 1.22);
+  const tf = fitLine(tt, fnt('N', 900, 9.5, false, 1.05), 9.5, 8, w).f;
+  const h = 21 + rr.lines.length * rr.f.size * 1.22;
+  return { h, ok: rr.ok, svg: top => `<path d="M${x0} ${f1(top + 0.75)}H${x0 + w}" stroke="${accent}" stroke-opacity="0.6" stroke-width="1.2"/>` + T(x0, top + 15, tt, tf, accent) + TL(x0, top + 19 + rr.f.size, rr.lines, rr.f, ink, 1.22) };
+}
+// Faiblesse, résistance et retraite sur une seule ligne (cartes pleine image)
+function statsLigne(card, theme, ink, x0, w, y, div) {
+  const cols = [x0 + w / 6, x0 + w / 2, x0 + 5 * w / 6];
+  const lf = fnt('N', 900, 9, false, 0.7), vf = fnt('F', 600, 14);
+  let s = `<path d="M${x0} ${f1(y + 0.75)}H${x0 + w}" stroke="${div}" stroke-width="1.2"/>`;
+  const tiret = { w: width('—', vf), svg: x => T(x, y + 19, '—', vf, ink) };
+  const val = v => { if (!v || !v.theme) return tiret; const t = TH[v.theme] || TH.quotidien, tw = width(v.valeur || '', vf); return { w: 19 + tw, svg: x => badge(t, x, y + 6, 16) + T(x + 19, y + 19, v.valeur || '', vf, ink) }; };
+  const n = Math.max(0, Math.min(5, +card.retraite || 0));
+  const ret = n ? { w: n * 18 - 2, svg: x => Array.from({ length: n }, (_, i) => badge(TH.quotidien, x + i * 18, y + 6, 16)).join('') } : tiret;
+  [['FAIBLESSE', val(card.faiblesse)], ['RÉSISTANCE', val(card.resistance)], ['RETRAITE', ret]].forEach(([lab, v], i) => {
+    const lw = width(lab, lf), tot = lw + 6 + v.w, sx = cols[i] - tot / 2;
+    s += T(sx, y + 17.5, lab, lf, theme.k) + v.svg(sx + lw + 6);
+  });
+  return s;
+}
+// Bloc de jeu d'un Moment sur une carte pleine image : talent, attaques, stats, petite phrase,
+// collés en bas ; il ne monte pas au-dessus du tiers bas de la carte (o.haut).
+function blocMoment(card, theme, ink, x0, w, bas, div, o) {
+  o = o || {};
+  let y = bas, svg = '', ok = true;
+  const pp = petitePhraseSur(card, x0, w, o.ppInk || rgba(ink, 0.85));
+  if (!pp.ok) ok = false;
+  if (pp.h) { y -= pp.h; svg += pp.svg(y + 1); }
+  y -= 26; svg += statsLigne(card, theme, ink, x0, w, y, div);
+  const maxH = Math.max(40, y - 8 - (o.haut || TIERS));
+  const opt = { min: 9.5 };
+  const z = zoneCapacites(card, theme, ink, x0, w, 0, maxH, div, opt);
+  if (!z.ok) ok = false;
+  if (z.h) { y -= 8 + z.h; svg += zoneCapacites(card, theme, ink, x0, w, y, maxH, div, opt).svg; }
+  return { svg, top: y, ok };
+}
 function panneauVerre(p, x, y, w, h, rx, img, theme, alpha, col) {
   const id = p + 'vr' + uniq();
   if (!img || !img.data) return `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" rx="${rx}" fill="${col || '#FFF8E6'}" fill-opacity="0.88" stroke="#FFFFFF" stroke-width="1.5"/>`;
@@ -907,19 +969,6 @@ function panneauVerre(p, x, y, w, h, rx, img, theme, alpha, col) {
     `<rect x="${f1(x + 0.75)}" y="${f1(y + 0.75)}" width="${f1(w - 1.5)}" height="${f1(h - 1.5)}" rx="${rx}" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="1.5"/>`;
 }
 
-// --- Reverse à motif : le fond brille, la photo reste mate ---
-function reverseFond(col, dessin, p, variante) {
-  const et = variante === 'etoiles';
-  const g = et ? `<path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z" fill="#D9B864" fill-opacity="0.75" stroke="#8A6A22" stroke-opacity="0.5" stroke-width="0.8"/>`
-    : (dessin.startsWith('<') ? `<g opacity="0.34">${dessin}</g>` : `<path d="${dessin}" fill="${col}" fill-opacity="0.08" stroke="${col}" stroke-opacity="0.34" stroke-width="1.3" stroke-linejoin="round"/>`);
-  return `<defs><linearGradient id="${p}rvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E9EEF3"/><stop offset="0.3" stop-color="#FFFFFF"/><stop offset="0.52" stop-color="#E2E8EF"/><stop offset="0.72" stop-color="#FAFCFF"/><stop offset="1" stop-color="#D9E0E8"/></linearGradient>` +
-    `<linearGradient id="${p}rvi" x1="0" y1="0" x2="1" y2="0.7"><stop offset="0" stop-color="#FFB3D9"/><stop offset="0.33" stop-color="#B3E5FF"/><stop offset="0.66" stop-color="#FFF1A8"/><stop offset="1" stop-color="#C9B3FF"/></linearGradient>` +
-    `<pattern id="${p}rvp" width="48" height="48" patternUnits="userSpaceOnUse" patternTransform="rotate(-14)"><g transform="translate(4 4) scale(0.9)">${g}</g><g transform="translate(29 29) scale(0.62)">${g}</g><circle cx="40" cy="10" r="1.4" fill="#FFFFFF"/><circle cx="12" cy="40" r="1.1" fill="#FFFFFF"/></pattern></defs>` +
-    `<rect x="22" y="22" width="460" height="660" fill="url(#${p}rvg)"/><rect x="22" y="22" width="460" height="660" fill="url(#${p}rvi)" opacity="0.35"/><rect x="22" y="22" width="460" height="660" fill="url(#${p}rvp)"/>` +
-    `<path d="M22 300 L482 120 V190 L22 370 Z" fill="#FFFFFF" fill-opacity="0.45"/><path d="M22 520 L482 340 V362 L22 542 Z" fill="#FFFFFF" fill-opacity="0.4"/>`;
-}
-
-// --- Atouts : en-tête, effets, règle, version « posée sur la photo » ---
 function enteteAtoutSur(card, C, nomCouleur) {
   let e = T(40, 46, 'ATOUT', fnt('N', 900, 12.5, false, 3), '#FFFFFF', { opacity: 0.88 });
   const pf = fnt('N', 900, 11.5, false, 1.2), pw = 14 + 6 + width(C.label, pf) + 20;
@@ -1013,192 +1062,9 @@ function citationSur(card, C, p, top, bas, ink, accent, centre, avecInfos) {
 const fondCitation = (C, p) => `<defs><linearGradient id="${p}fc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.c}"/><stop offset="1" stop-color="${C.fonce}"/></linearGradient></defs><rect x="22" y="22" width="460" height="660" fill="url(#${p}fc)"/>` +
   T(60, 260, '«', fnt('F', 700, 220), '#FFFFFF', { opacity: 0.12 }) + T(444, 610, '»', fnt('F', 700, 220), '#FFFFFF', { opacity: 0.12, anchor: 'end' });
 
-// ================= Illustration (★) et Gravure (★★★) : la photo couvre toute la carte =================
-function rendreIllustration(card, ctx, p, metal) {
-  const M = metal ? METAUX[metal] || METAUX.or : null;
-  const cat = card.categorie, atout = cat !== 'moment', isCit = cat === 'citation';
-  const theme = TH[card.theme] || THEMES[0], C = atout ? CATS[cat] : null;
-  const warn = [];
-  const dark = M ? M.voile : (atout ? '#0E1116' : '#120C06');
-  const txt = M ? M.texte : '#FFFFFF';
-  const img = M && card.image ? Object.assign({}, card.image, { filtre: M.filtre }) : card.image;
-  const aImage = !!(img && img.data);
-  let out = M ? bordureMetal(M, p) : bordureRarete(card, p);
-  const photo = isCit && !aImage ? fondCitation(C, p) : imageDans(img, PLEINE, p, atout ? { c: C.c } : theme, { placeholder: 'Ajoute une image (pleine carte)', mini: true });
-  out += atout ? fondAtout(C, false, p, photo) : fondInterieur(theme, false, p, photo);
-  // liseré intérieur : de la couleur du métal (le fond des Moments le trace en or)
-  if (M && !atout && metal !== 'or') out += `<rect x="21.25" y="21.25" width="461.5" height="661.5" rx="10.75" fill="none" stroke="${M.lisere}" stroke-width="1.5"/>`;
-  if (M && M.arc) out += arcOverlay(p);
-  if (M) out += filetInterieur(M.filet, 0.85);
-  // sur la Gravure, le filet métallique passe en bas : le pied remonte au-dessus
-  const piedY = M ? 662 : 671.5, regleBas = M ? 644 : 652;
-  const divider = 'rgba(255,255,255,0.35)', accent = M ? M.accent : '#FFE7A8';
-  let libreHaut, libreBas;   // partie de la photo laissée libre par le texte
-  if (!atout) {
-    out += voile(p, 'vh', 22, 180, dark, 0.66, 0);
-    const evo = card.stade === 'evolution-1' || card.stade === 'evolution-2';
-    const cy = 56, hx0 = 42, hx1 = 462;
-    out += badge(theme, hx1 - 40, cy - 20, 40);
-    const psf = fnt('F', 700, 30), psw = width(card.ps || '', psf), psx = hx1 - 48;
-    out += TS(psx, cy + 10.5, card.ps || '', psf, accent, { anchor: 'end' });
-    const plf = fnt('N', 900, 12.5, false, 0.5), plw = width('PS', plf);
-    if (card.ps) out += TS(psx - psw - 4 - plw, cy + 10, 'PS', plf, accent);
-    const nameRight = psx - psw - (card.ps ? plw + 14 : 6);
-    if (evo) {
-      // comme sur la carte classique : vignette de la carte précédente, stade et « évolue de » au-dessus du nom
-      const vg = aVignette(ctx);
-      if (vg) out += vignetteEvo(ctx, hx0, cy - 24, 52, 40, p, theme, accent);
-      const nx = hx0 + (vg ? 62 : 0);
-      const lab = libStade(card), de = (ctx.vignette && ctx.vignette.nom) || card.evolueDeNom || '';
-      const lf = fnt('N', 900, 10.5, false, 0.6), lw = width(lab + (de ? ' · ' : ''), lf);
-      out += TS(nx, cy - 8, lab + (de ? ' · ' : ''), lf, accent);
-      if (de) { const er = fitLine('évolue de ' + de, fnt('N', 800, 10.5, true), 10.5, 8, nameRight - nx - lw); if (!er.ok) warn.push('evolueDe'); out += TS(nx + lw, cy - 8, 'évolue de ' + de, er.f, accent); }
-      const r = fitLine(card.nom || '', fnt('F', 600, 29), 29, 15, nameRight - nx);
-      if (!r.ok) warn.push('nom');
-      out += TS(nx, cy + 18, card.nom || '', r.f, txt);
-    } else {
-      const pl = plaqueStade('BASE', hx0, cy - 11); out += pl.svg;
-      const nx = hx0 + pl.w + 9;
-      const r = fitLine(card.nom || '', fnt('F', 600, 31), 31, 15, nameRight - nx);
-      if (!r.ok) warn.push('nom');
-      out += TS(nx, cy + 11, card.nom || '', r.f, txt);
-    }
-    libreHaut = 92;
-    if (card.infos) { out += pastilleInfos(card.infos, hx0, 88, 420, txt).svg; libreHaut = 116; }
-    const themeL = Object.assign({}, theme, { k: M ? M.accent : tint(theme.c, 0.6), talent: M ? M.accent : '#FFB8A8' });
-    const pp = petitePhraseSur(card, 42, 420, rgba(txt, 0.86));
-    if (!pp.ok) warn.push('petitePhrase');
-    const statsY = piedY - 22 - 44 - pp.h;
-    const z0 = zoneCapacites(card, themeL, txt, 42, 420, 0, 215, divider);
-    if (!z0.ok) warn.push('capacites');
-    const capTop = statsY - 12 - z0.h;
-    out += voileBas(p, 'vb', capTop - 6, dark, 0.9);
-    out += zoneCapacites(card, themeL, txt, 42, 420, capTop, 215, divider).svg;
-    out += stats(card, themeL, txt, 42, 420, statsY, divider, true);
-    out += pp.svg(statsY + 46);
-    libreBas = capTop - 12;
-  } else {
-    out += voile(p, 'vh', 22, 200, M ? M.voile : C.fonce, 0.92, 0);
-    const en = enteteAtoutSur(card, C, txt); if (!en.ok) warn.push('nom');
-    out += en.svg;
-    libreHaut = 100;
-    if (card.infos) { out += pastilleInfos(card.infos, 40, 100, 420, txt).svg; libreHaut = 128; }
-    const rg = regleSur(card, C, M ? M.voile : C.fonce, M ? M.accent : C.clair, M ? 0.7 : 0.78);
-    if (!rg.ok) warn.push('regle');
-    const regleTop = regleBas - rg.h;
-    if (isCit) {
-      const c0 = citationSur(card, C, p, 150, regleTop - 18, txt, accent, !aImage);
-      if (aImage) out += voileBas(p, 'vb', c0.debut - 10, dark, 0.86);
-      out += c0.svg;
-      if (!c0.ok) warn.push('phrase');
-      libreBas = c0.debut - 14;
-    } else {
-      const pill = cat === 'personnage' ? 30 : 0;
-      const tb = texteAtoutSur(card, null, txt, 260, 420);
-      if (!tb.ok) warn.push('effet');
-      const top = regleTop - 14 - tb.h - pill;
-      out += voileBas(p, 'vb', top - 8, dark, 0.92);
-      if (pill) out += pilule(42, top - 4, 'APPARITIONS : ' + (card.apparitions || 1), accent === '#FFE7A8' ? '#FFFFFF' : accent, M ? M.voile : C.fonce, 0.92);
-      out += texteAtoutSur(card, top + pill, txt, 260, 420, 42).svg;
-      libreBas = top - 12;
-    }
-    out += rg.svg(regleTop);
-  }
-  if (card.promo) out += bandeauPromo({ x: 22, y: 110, w: 460, h: 572 }, p);
-  if (!aImage && !(isCit)) { const h = libreBas - libreHaut; if (h > 96) out += marqueurImage(atout ? C.c : theme.c, 252, libreHaut + h / 2 - 4); }
-  out += pied(card, ctx, M ? 60 : 42, M ? 384 : 420, piedY, null, txt, { marque: 'rgba(255,255,255,0.85)' });
-  const ty = Math.max(150, Math.min(230, (libreHaut + libreBas) / 2));
-  return { svg: out, warn, fen: PLEINE, tampon: { x: 376, y: ty } };
-}
-
-// ================= Illustration spéciale (★★) : l'histoire avant tout =================
-function rendreSpeciale(card, ctx, p) {
-  const cat = card.categorie, atout = cat !== 'moment', isCit = cat === 'citation';
-  const theme = TH[card.theme] || THEMES[0], C = atout ? CATS[cat] : null;
-  const warn = [];
-  const aImage = !!(card.image && card.image.data);
-  const OR = '#F4DD98', SOMBRE = '#100A06', CREME = 'rgba(255,246,220,0.9)';
-  let out = bordureRarete(card, p);
-  out += fondInterieur(theme, false, p, isCit && !aImage ? fondCitation(C, p) : imageDans(card.image, PLEINE, p, atout ? { c: C.c } : theme, { placeholder: 'Ajoute une image (pleine carte)', mini: true }));
-  let ondes = ''; for (let y = 10; y < 720; y += 9) { ondes += `M0 ${y}`; for (let k = 0; k < 22; k++) ondes += k ? ' t 24 0' : ' q 12 -4 24 0'; }
-  out += `<g clip-path="url(#${p}int)"><path d="${ondes}" fill="none" stroke="#FFFFFF" stroke-opacity="0.055" stroke-width="1.1"/></g>`;
-  out += voile(p, 'vh', 22, 150, SOMBRE, 0.55, 0);
-  // Le texte se construit de bas en haut : contenu du jeu, puis l'Histoire, puis le titre doré.
-  let base, hf, hp = 0, bas = '';
-  if (isCit) {
-    hf = fitCentre((card.citation && card.citation.phrase) || '', fnt('F', 600, 26), 26, 13, 380, 5, 1.3);
-    if (!hf.ok) warn.push('phrase');
-    const rgS = regleSur(card, C, SOMBRE, OR, 0.72);
-    if (!rgS.ok) warn.push('regle');
-    const cx = card.citation && card.citation.contexte ? fitCentre(card.citation.contexte, fnt('N', 600, 13, true), 13, 10.5, 380, 3, 1.3) : null;
-    if (cx && !cx.ok) warn.push('contexte');
-    hp = hf.lines.length * hf.f.size * 1.3;
-    const hh = hp + (cx ? cx.lines.length * cx.f.size * 1.3 + 12 : 0);
-    const regleTop = 636 - rgS.h, zoneBas = regleTop - 22;
-    base = !aImage ? Math.min(zoneBas - hh, (100 + zoneBas) / 2 - (hh - 102) / 2) : zoneBas - hh;
-    if (cx) bas += TL(252, base + hp + 12 + cx.f.size * 0.4, cx.lines, cx.f, 'rgba(255,246,220,0.85)', 1.3, { anchor: 'middle' });
-    bas += rgS.svg(regleTop);
-  } else {
-    let y = 640;
-    if (atout) {
-      const rg = regleSur(card, C, SOMBRE, OR, 0.72);
-      if (!rg.ok) warn.push('regle');
-      const regleTop = y - rg.h; bas += rg.svg(regleTop); y = regleTop - 12;
-      const tb = texteAtoutSur(card, null, '#FFFFFF', 190, 400);
-      if (!tb.ok) warn.push('effet');
-      y -= tb.h; bas += texteAtoutSur(card, y, '#FFFFFF', 190, 400).svg;
-      if (cat === 'personnage') { y -= 30; bas += pilule(47, y, 'APPARITIONS : ' + (card.apparitions || 1), OR, SOMBRE, 0.92); }
-    } else {
-      const themeL = Object.assign({}, theme, { k: OR, talent: '#FFB8A8' }), div = 'rgba(244,221,152,0.35)';
-      const pp = petitePhraseSur(card, 42, 420, 'rgba(255,246,220,0.85)');
-      if (!pp.ok) warn.push('petitePhrase');
-      y -= pp.h; bas += pp.svg(y);
-      const statsY = y - 46; bas += stats(card, themeL, '#FFFFFF', 42, 420, statsY, div, true);
-      const z = zoneCapacites(card, themeL, '#FFFFFF', 42, 420, 0, 200, div);
-      if (!z.ok) warn.push('capacites');
-      const capTop = statsY - 10 - z.h; bas += zoneCapacites(card, themeL, '#FFFFFF', 42, 420, capTop, 200, div).svg;
-      y = capTop;
-    }
-    y -= 16;
-    hf = card.histoire ? fitCentre(card.histoire, fnt('N', 600, 16, true), 16, 11.5, 390, 3, 1.3) : null;
-    if (hf && !hf.ok) warn.push('histoire');
-    hp = hf ? hf.lines.length * hf.f.size * 1.3 : 0;
-    base = hf ? y - hp : y + 4;
-  }
-  out += voileBas(p, 'vb', isCit && !aImage ? 560 : base - 100, SOMBRE, 0.93);
-  out += filetInterieur(OR, 0.9);
-  const lab = atout ? C.label : `${libStade(card)} · ${theme.nom.toLocaleUpperCase('fr-FR')}`;
-  const lf = fnt('N', 900, 11, false, 1.2), lw = width(lab, lf) + 44;
-  out += `<rect x="46" y="46" width="${f1(lw)}" height="26" rx="13" fill="${SOMBRE}" fill-opacity="0.55" stroke="${OR}" stroke-opacity="0.7"/>`;
-  out += atout ? `<g transform="translate(53 50) scale(0.75)">${iconeAtout(cat, OR, SOMBRE)}</g>` : badge(theme, 51, 49, 20);
-  out += T(78, 63.5, lab, lf, OR);
-  if (!atout && card.ps) { const f = fnt('F', 700, 18); const w = width('PS ' + card.ps, f) + 24; out += `<rect x="${f1(458 - w)}" y="46" width="${f1(w)}" height="26" rx="13" fill="${SOMBRE}" fill-opacity="0.55" stroke="${OR}" stroke-opacity="0.7"/>` + T(458 - w / 2, 65, 'PS ' + card.ps, f, OR, { anchor: 'middle' }); }
-  out += `<defs><linearGradient id="${p}orT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF6D2"/><stop offset="0.55" stop-color="#F2D07A"/><stop offset="1" stop-color="#C9A24C"/></linearGradient></defs>`;
-  const nf = fitLine(card.nom || '', fnt('F', 700, isCit ? 44 : 38), isCit ? 44 : 38, 20, 392);
-  if (!nf.ok) warn.push('nom');
-  const ny = base - 62;
-  out += T(252, ny + 3, card.nom || '', nf.f, 'rgba(0,0,0,0.55)', { anchor: 'middle' }) + T(252, ny, card.nom || '', nf.f, `url(#${p}orT)`, { anchor: 'middle' });
-  const sous = isCit ? [card.citation && card.citation.auteur ? '— ' + card.citation.auteur : '', card.infos || ''].filter(Boolean).join(' · ') : atout ? (card.infos || '') : sousMoment(card, ctx);
-  const vgS = !atout && card.stade !== 'base' && aVignette(ctx);
-  if (sous) {
-    // évolution : la vignette de la carte précédente devant la ligne, l'ensemble reste centré
-    const sf = fitLine(sous, fnt('N', 700, 13.5, true), 13.5, 10, vgS ? 350 : 390).f, sw = width(sous, sf), gx = 252 - (sw + (vgS ? 40 : 0)) / 2;
-    if (vgS) out += vignetteEvo(ctx, gx, ny + 10, 32, 22, p, theme, OR);
-    out += T(gx + (vgS ? 40 : 0), ny + 26, sous, sf, CREME);
-  }
-  out += `<path d="M150 ${f1(base - 20)}H232M272 ${f1(base - 20)}H354" stroke="${OR}" stroke-opacity="0.8" stroke-width="1.5"/><path d="M252 ${f1(base - 26)}l6 6-6 6-6-6z" fill="${OR}"/>`;
-  if (hf) out += TL(252, base + hf.f.size * (isCit ? 0.4 : 0.9), hf.lines, hf.f, '#FFFFFF', 1.3, { anchor: 'middle' });
-  out += bas;
-  if (card.promo) out += bandeauPromo({ x: 22, y: 96, w: 460, h: 586 }, p);
-  const libreBas = ny - nf.f.size - 12;
-  if (!aImage && !isCit && libreBas - 84 > 96) out += marqueurImage(atout ? C.c : theme.c, 252, (84 + libreBas) / 2 - 4);
-  out += pied(card, ctx, 56, 392, 656, null, '#FFF6DC', { marque: 'rgba(255,246,220,0.85)' });
-  return { svg: out, warn, fen: PLEINE, tampon: { x: 380, y: Math.max(140, Math.min(220, (84 + libreBas) / 2)) } };
-}
-
 // ================= Secrète : le prisme =================
 function bordurePrisme(p) {
-  let out = `<defs><linearGradient id="${p}pbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE0F0"/><stop offset="0.2" stop-color="#FFF6D8"/><stop offset="0.4" stop-color="#D8FFF0"/><stop offset="0.6" stop-color="#D8EEFF"/><stop offset="0.8" stop-color="#EDE0FF"/><stop offset="1" stop-color="#FFE0F0"/></linearGradient>` +
+  let out = `<defs><linearGradient id="${p}pbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB3D6"/><stop offset="0.2" stop-color="#FFE7A3"/><stop offset="0.4" stop-color="#A9F0CB"/><stop offset="0.6" stop-color="#A9D8FF"/><stop offset="0.8" stop-color="#D3BCFF"/><stop offset="1" stop-color="#FFB3D6"/></linearGradient>` +
     `<linearGradient id="${p}arcx" x1="0" y1="0" x2="1" y2="1">${ARC_STOPS}</linearGradient></defs><rect x="-24" y="-24" width="552" height="752" fill="url(#${p}pbg)"/>`;
   let r = 11; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   let fac = ''; for (let i = 0; i < 80; i++) { const x = rnd() * 552 - 24, y = rnd() * 752 - 24, k = 10 + rnd() * 26; fac += `M${f1(x)} ${f1(y - k)}L${f1(x + k * 0.8)} ${f1(y + k * 0.4)}L${f1(x - k * 0.7)} ${f1(y + k * 0.6)}Z`; }
@@ -1210,103 +1076,95 @@ function rendreSecrete(card, ctx, p) {
   const cat = card.categorie, atout = cat !== 'moment', isCit = cat === 'citation';
   const theme = TH[card.theme] || THEMES[0], C = atout ? CATS[cat] : null;
   const warn = [];
-  const aImage = !!(card.image && card.image.data);
-  let out = `<defs><linearGradient id="${p}pbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE0F0"/><stop offset="0.2" stop-color="#FFF6D8"/><stop offset="0.4" stop-color="#D8FFF0"/><stop offset="0.6" stop-color="#D8EEFF"/><stop offset="0.8" stop-color="#EDE0FF"/><stop offset="1" stop-color="#FFE0F0"/></linearGradient>` +
-    `<linearGradient id="${p}arcx" x1="0" y1="0" x2="1" y2="1">${ARC_STOPS}</linearGradient></defs><rect x="-24" y="-24" width="552" height="752" fill="url(#${p}pbg)"/>`;
+  const aImage = !isCit && !!(card.image && card.image.data);
+  // Le texte est posé directement sur la photo ; dessous, un fondu de la couleur de la carte
+  // (thème pour un Moment, catégorie pour un atout). Une citation n'a pas de photo : sa phrase,
+  // en grand, en tient lieu, sur un fond de sa couleur traversé de lumière.
+  const fondu = atout ? shade(C.c, 0.55) : shade(theme.c, 0.62);
+  const W = '#FFFFFF', doux = 'rgba(255,255,255,0.88)', clair = atout ? tint(C.c, 0.62) : tint(theme.c, 0.62);
+  const X0 = 42, LW = 420, XD = X0 + LW;   // une seule marge pour tout le texte
+  let out = bordurePrisme(p);
+  const fondCit = () => `<defs><linearGradient id="${p}fs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${tint(C.c, 0.12)}"/><stop offset="0.55" stop-color="${C.c}"/><stop offset="1" stop-color="${shade(C.c, 0.3)}"/></linearGradient>` +
+    `<linearGradient id="${p}fl" x1="0" y1="0" x2="1" y2="0.35">${ARC_STOPS}</linearGradient></defs><rect x="22" y="22" width="460" height="660" fill="url(#${p}fs)"/>` +
+    `<path d="M22 300L482 120V170L22 370Z" fill="url(#${p}fl)" opacity="0.14"/><path d="M22 430L482 270V286L22 450Z" fill="#FFFFFF" opacity="0.08"/>`;
+  out += fondInterieur(theme, false, p, isCit ? fondCit() : imageDans(card.image, PLEINE, p, atout ? { c: C.c } : theme, { placeholder: 'Ajoute une image (pleine carte)', mini: true }));
+  out += `<defs><linearGradient id="${p}arcy" x1="0" y1="0" x2="1" y2="0">${ARC_STOPS}</linearGradient></defs>`;
+  // ---- haut : fondu, puis l'en-tête
+  out += voile(p, 'vh', 22, 190, fondu, 0.84, 0);
   let r = 11; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
-  let fac = ''; for (let i = 0; i < 80; i++) { const x = rnd() * 552 - 24, y = rnd() * 752 - 24, k = 10 + rnd() * 26; fac += `M${f1(x)} ${f1(y - k)}L${f1(x + k * 0.8)} ${f1(y + k * 0.4)}L${f1(x - k * 0.7)} ${f1(y + k * 0.6)}Z`; }
-  out += `<path d="${fac}" fill="#FFFFFF" fill-opacity="0.35" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="0.8"/>`;
-  for (let i = 0; i < 18; i++) { const bord = rnd(); const x = bord < 0.5 ? (rnd() < 0.5 ? rnd() * 18 - 4 : 490 + rnd() * 18) : rnd() * 504, y = bord < 0.5 ? rnd() * 704 : (rnd() < 0.5 ? rnd() * 18 - 4 : 690 + rnd() * 18); out += etoile4(x, y, 3 + rnd() * 5, '#FFFFFF', 0.95); }
-  out += `<rect x="9" y="9" width="486" height="686" rx="25" fill="none" stroke="#FFFFFF" stroke-width="2.6"/><rect x="12" y="12" width="480" height="680" rx="23" fill="none" stroke="url(#${p}arcx)" stroke-width="1.6"/><rect x="15" y="15" width="474" height="674" rx="21" fill="none" stroke="#E8C46A" stroke-opacity="0.8" stroke-width="0.9"/>`;
-  out += fondInterieur(theme, false, p, isCit && !aImage ? fondCitation(C, p) : imageDans(card.image, PLEINE, p, atout ? { c: C.c } : theme, { placeholder: 'Ajoute une image (pleine carte)', mini: true }));
-  const eclat = (x, y, sx, sy) => `<path d="M${x} ${y}l${sx * 90} ${sy * 12}l${-sx * 40} ${sy * 30}z M${x} ${y}l${sx * 14} ${sy * 95}l${sx * 30} ${-sy * 45}z M${x} ${y}l${sx * 70} ${sy * 70}l${-sx * 10} ${-sy * 38}z" fill="#FFFFFF" fill-opacity="0.45" stroke="#FFFFFF" stroke-width="1.4"/><path d="M${x} ${y}l${sx * 70} ${sy * 70}" stroke="url(#${p}arcx)" stroke-width="2"/>`;
-  // éclats de cristal dans les angles seulement, petits, pour laisser la photo respirer
-  const coin = (x, y, sx, sy) => `<g transform="translate(${x} ${y}) scale(${sx * 0.38} ${sy * 0.38})">${eclat(0, 0, 1, 1)}</g>`;
-  out += `<g clip-path="url(#${p}int)">${coin(22, 22, 1, 1)}${coin(482, 22, -1, 1)}${coin(22, 682, 1, -1)}${coin(482, 682, -1, -1)}</g>`;
-  for (let i = 0; i < 6; i++) { const side = i % 2, x = side ? 452 + rnd() * 18 : 34 + rnd() * 18, y = 150 + rnd() * 260; out += etoile4(x, y, 2.5 + rnd() * 3.5, '#FFFFFF', 0.85); }
-  const ink = '#2B2440';
-  out += panneauVerre(p, 36, 34, 432, 54, 27, card.image, theme, 0.62, '#FFFFFF');
-  const psf = fnt('F', 700, 26), psw = atout ? 0 : width(card.ps || '', psf);
-  const evoS = !atout && (card.stade === 'evolution-1' || card.stade === 'evolution-2');
-  const plS = atout || evoS ? null : plaqueStade('BASE', 52, 50);
-  if (plS) out += plS.svg;
-  const nx = plS ? 52 + plS.w + 8 : 58, nDroite = atout ? 452 - width(C.label, fnt('N', 900, 11.5, false, 1.2)) - 34 : 414 - psw - (card.ps ? 30 : 6);
-  let nf;
-  if (evoS) {
-    // évolution : le stade et « évolue de … » au-dessus du nom, comme sur la carte classique
-    const de = (ctx.vignette && ctx.vignette.nom) || card.evolueDeNom || '';
-    const kick = libStade(card) + (de ? ' · évolue de ' + de : '');
-    const kr = fitLine(kick, fnt('N', 800, 10.5, false, 0.4), 10.5, 8, nDroite - nx);
-    if (!kr.ok) warn.push('evolueDe');
-    out += T(nx, 54, kick, kr.f, rgba(ink, 0.7));
-    nf = fitLine(card.nom || '', fnt('F', 700, 24), 24, 13, nDroite - nx);
-    out += T(nx, 79, card.nom || '', nf.f, ink);
+  for (let i = 0; i < 6; i++) { const side = i % 2, x = side ? 466 + rnd() * 8 : 30 + rnd() * 8, y = 170 + rnd() * 230; out += etoile4(x, y, 2.5 + rnd() * 3, '#FFFFFF', 0.85); }
+  const evo = !atout && (card.stade === 'evolution-1' || card.stade === 'evolution-2');
+  const vg = evo && aVignette(ctx), tx = vg ? X0 + 56 : X0;
+  let droite;
+  if (!atout) {
+    out += badge(theme, XD - 40, 38, 40);
+    const psf = fnt('F', 700, 28), psw = width(card.ps || '', psf);
+    if (card.ps) out += TS(XD - 48, 82, card.ps, psf, '#FFE7A8', { anchor: 'end' }) + TS(XD - 48 - psw - 4, 81, 'PS', fnt('N', 900, 11, false, 0.5), '#FFE7A8', { anchor: 'end' });
+    droite = XD - 48 - psw - (card.ps ? 34 : 6);
   } else {
-    nf = fitLine(card.nom || '', fnt('F', 700, 28), 28, 13, nDroite - nx);
-    out += T(nx, 70, card.nom || '', nf.f, ink);
+    out += `<circle cx="${XD - 19}" cy="58" r="19" fill="#FFFFFF" fill-opacity="0.92"/><g transform="translate(${XD - 30.5} 46.5) scale(0.96)">${iconeAtout(cat, C.c, '#FFFFFF')}</g>`;
+    droite = XD - 50;
   }
+  if (vg) out += vignetteEvo(ctx, X0, 40, 48, 36, p, theme, '#FFFFFF');
+  const de = (ctx.vignette && ctx.vignette.nom) || card.evolueDeNom || '';
+  const kick = atout ? 'ATOUT · ' + C.label : libStade(card) + (evo && de ? ' · évolue de ' + de : '');
+  const kf = fitLine(kick, fnt('N', 900, 10.5, false, 1), 10.5, 8, droite - tx);
+  if (!kf.ok) warn.push('evolueDe');
+  out += TS(tx, 53, kick, kf.f, clair);
+  const nf = fitLine(card.nom || '', fnt('F', 700, 30), 30, 15, droite - tx);
   if (!nf.ok) warn.push('nom');
-  // bandeau d'infos sous l'en-tête, dans une petite pastille de verre (avec la vignette de la carte précédente)
-  const sousS = isCit ? '' : (card.infos || ''), vgS = evoS && aVignette(ctx);
-  if (sousS || vgS) {
-    const tx = vgS ? 78 : 50;
-    const sf = sousS ? fitLine(sousS, fnt('N', 700, 12.5, true), 12.5, 9.5, 440 - tx).f : null;
-    const sw = sousS ? Math.min(432, tx - 36 + width(sousS, sf) + 14) : 40;
-    out += panneauVerre(p, 36, 93, sw, 26, 13, card.image, atout ? { c: C.c } : theme, 0.62, '#FFFFFF');
-    if (vgS) out += vignetteEvo(ctx, 41, 96, 32, 20, p, theme, '#FFFFFF');
-    if (sousS) out += T(tx, 110.5, sousS, sf, ink);
-  }
+  out += TS(tx, 83, card.nom || '', nf.f, W);
+  out += `<rect x="${f1(tx)}" y="91" width="${f1(Math.min(droite - tx, Math.max(60, width(card.nom || '', nf.f))))}" height="2.4" rx="1.2" fill="url(#${p}arcy)"/>`;
+  let libreHaut = 100;
+  if (card.infos && !isCit) { out += TS(X0, 116, card.infos, fitLine(card.infos, fnt('N', 700, 12.5, true), 12.5, 9.5, LW).f, doux); libreHaut = 124; }
+  // ---- bas : fondu, puis le texte, collé en bas, dans le tiers bas
+  const div = 'rgba(255,255,255,0.32)';
+  let top, bas = '';
   if (!atout) {
-    out += badge(theme, 420, 42, 38) + T(414, 70, card.ps || '', psf, '#9A3B2E', { anchor: 'end' });
-    if (card.ps) out += T(414 - psw - 4, 69, 'PS', fnt('N', 900, 11, false, 0.5), '#9A3B2E', { anchor: 'end' });
-  } else out += `<g transform="translate(${f1(452 - width(C.label, fnt('N', 900, 11.5, false, 1.2)) - 22)} 52) scale(0.65)">${iconeAtout(cat, C.c, '#FFFFFF')}</g>` + T(452, 66, C.label, fnt('N', 900, 11.5, false, 1.2), C.c, { anchor: 'end' });
-  let top;
-  if (!atout) {
-    const pp = petitePhraseSur(card, 50, 404, rgba(ink, 0.82));
-    if (!pp.ok) warn.push('petitePhrase');
-    const statsY = 600 - pp.h;
-    const z0 = zoneCapacites(card, theme, ink, 50, 404, 0, 260, rgba(ink, 0.25));
-    if (!z0.ok) warn.push('capacites');
-    top = statsY - z0.h - 16;
-    out += panneauVerre(p, 36, top, 432, 648 - top, 14, card.image, theme, 0.66, '#FFFFFF');
-    out += zoneCapacites(card, theme, ink, 50, 404, top + 12, 260, rgba(ink, 0.25)).svg;
-    out += stats(card, theme, ink, 50, 404, statsY, rgba(ink, 0.25), true);
-    out += pp.svg(statsY + 46);
-  } else if (isCit) {
-    const rg = regleSur(card, C, C.fonce, C.clair, 0.9, 44, 416);
-    if (!rg.ok) warn.push('regle');
-    const regleTop = 640 - rg.h;
-    if (aImage) {
-      const c0 = citationSur(card, C, p, 120, regleTop - 14, ink, C.fonce, false, true);
-      if (!c0.ok) warn.push('phrase');
-      top = c0.debut - 18;
-      out += panneauVerre(p, 36, top, 432, 648 - top, 14, card.image, { c: C.c }, 0.7, '#FFFFFF') + c0.svg;
-    } else {
-      // sans photo : pas de cadre, la phrase en blanc sur le fond, entre deux filets arc-en-ciel
-      const c0 = citationSur(card, C, p, 150, regleTop - 40, '#FFFFFF', '#FFE7A8', true, true);
-      if (!c0.ok) warn.push('phrase');
-      const filet = y => `<rect x="172" y="${f1(y - 1.3)}" width="66" height="2.6" rx="1.3" fill="url(#${p}arcx)"/><rect x="266" y="${f1(y - 1.3)}" width="66" height="2.6" rx="1.3" fill="url(#${p}arcx)"/>` + etoile4(252, y, 8, '#FFFFFF', 0.95);
-      out += filet(c0.debut - 26) + c0.svg + filet(c0.fin + 26);
-    }
-    out += rg.svg(regleTop);
+    const themeL = Object.assign({}, theme, { k: clair, talent: '#FFC2B4' });
+    const B = blocMoment(card, themeL, W, X0, LW, 648, div, { ppInk: doux, haut: TIERS });
+    if (!B.ok) warn.push('capacites');
+    top = B.top; bas = B.svg;
   } else {
-    const rg = regleSur(card, C, C.fonce, C.clair, 0.9, 44, 416);
+    const rg = regleNue(card, C, X0, LW, W, clair);
     if (!rg.ok) warn.push('regle');
-    const regleTop = 640 - rg.h, pill = cat === 'personnage' ? 28 : 0;
-    const tb = texteAtoutSur(card, null, ink, 220, 400);
-    if (!tb.ok) warn.push('effet');
-    top = regleTop - 12 - tb.h - 16 - pill;
-    out += panneauVerre(p, 36, top, 432, 648 - top, 14, card.image, { c: C.c }, 0.66, '#FFFFFF');
-    if (pill) out += pilule(52, top + 12, 'APPARITIONS : ' + (card.apparitions || 1), C.c, '#FFFFFF', 0.95);
-    out += texteAtoutSur(card, top + 16 + pill, ink, 220, 400).svg.replace(/x="47"/g, 'x="52"');
-    out += rg.svg(regleTop);
+    let y = 648 - rg.h; bas += rg.svg(y); y -= 12;
+    if (isCit) {
+      // contexte puis signature, alignés à gauche comme les effets des autres atouts
+      const cit = card.citation || {};
+      if (cit.contexte) {
+        const cx = fitBlock(cit.contexte, fnt('N', 600, 13, true), 13, 10.5, LW, 3, 1.3, Math.max(40, y - 40 - TIERS));
+        if (!cx.ok) warn.push('contexte');
+        y -= cx.lines.length * cx.f.size * 1.3; bas += TL(X0, y + cx.f.size * 0.95, cx.lines, cx.f, doux, 1.3); y -= 16;
+        bas += T(X0, y + 10, 'CONTEXTE', fnt('N', 900, 9.5, false, 1.05), clair); y -= 8;
+      }
+      const sig = [cit.auteur ? '— ' + cit.auteur : '', card.infos || ''].filter(Boolean).join(' · ');
+      if (sig) { y -= 18; bas += T(X0, y + 13, sig, fitLine(sig, fnt('N', 800, 14, true), 14, 10, LW).f, '#FFE7A8'); }
+      top = y;
+      // la phrase, en grand, centrée dans l'espace libre (comme le Full art)
+      const zoneH = Math.max(60, top - 34 - 132 - (card.tampon && card.tampon.modele ? 64 : 0));
+      const qf = fitCentre(cit.phrase || '', fnt('F', 600, 34), 34, 18, 390, 6, 1.18, zoneH);
+      if (!qf.ok) warn.push('phrase');
+      const th = qf.lines.length * qf.f.size * 1.18, qy = 132 + (zoneH - th) / 2;
+      out += TL(252, qy + qf.f.size * 0.9, qf.lines, qf.f, W, 1.18, { anchor: 'middle' });
+    } else {
+      const maxE = Math.max(60, y - (cat === 'personnage' ? 24 : 0) - TIERS);
+      const tb = texteAtoutSur(card, null, W, maxE, LW);
+      if (!tb.ok) warn.push('effet');
+      y -= tb.h; bas += texteAtoutSur(card, y, W, maxE, LW, X0).svg;
+      if (cat === 'personnage') { y -= 22; bas += T(X0, y + 12, 'APPARITIONS : ' + (card.apparitions || 1), fnt('N', 900, 10.5, false, 1), clair); }
+      top = y;
+    }
   }
-  if (card.promo) out += bandeauPromo({ x: 22, y: 93, w: 460, h: 589 }, p);
-  const haut = sousS || vgS ? 128 : 100, libre = (isCit && !aImage ? 0 : (top == null ? 600 : top)) - 10 - haut;
-  if (!aImage && !isCit && libre > 96) out += marqueurImage(atout ? C.c : theme.c, 252, haut + libre / 2 - 4);
-  out += `<rect x="58" y="656" width="388" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.74"/>`;
-  out += pied(card, ctx, 70, 364, 671.5, null, ink, { marque: ink });
-  return { svg: out, warn, fen: PLEINE, tampon: { x: 378, y: Math.max(160, Math.min(230, haut + Math.max(0, libre) / 2)) } };
+  out += voileBas(p, 'vb', top - 4, fondu, 0.94) + `<rect x="${X0}" y="${f1(top - 12)}" width="${LW}" height="1.6" rx="0.8" fill="url(#${p}arcy)" opacity="0.9"/>`;
+  // citation : les guillemets encadrent la zone de la phrase, dans ses coins
+  if (isCit) { const gq = fnt('F', 700, 120); out += T(X0 - 4, 214, '«', gq, '#FFFFFF', { opacity: 0.12 }) + (card.tampon && card.tampon.modele ? '' : T(XD + 4, top - 28, '»', gq, '#FFFFFF', { opacity: 0.12, anchor: 'end' })); }
+  out += bas;
+  if (card.promo) out += bandeauPromo({ x: 22, y: libreHaut, w: 460, h: 582 - libreHaut }, p);
+  const libre = (isCit ? 0 : top - 16) - libreHaut;
+  if (!aImage && !isCit && libre > 96) out += marqueurImage(atout ? C.c : theme.c, 252, libreHaut + libre / 2 - 4);
+  out += pied(card, ctx, X0, LW, 671.5, null, W, { marque: 'rgba(255,255,255,0.9)', clair: true });
+  return { svg: out, warn, fen: isCit ? null : PLEINE, tampon: isCit ? { x: XD - 66, y: top - 62, echelle: 0.82 } : { x: 378, y: Math.max(160, Math.min(230, libreHaut + Math.max(0, libre) / 2)) } };
 }
 
 // ================= Panorama : une photo sur 2 ou 3 cartes =================
@@ -1314,9 +1172,8 @@ function rendreSecrete(card, ctx, p) {
 const PANO_ECART = 30; // écart entre deux cartes voisines, en unités de carte (8 = 1 mm)
 function rendrePanorama(card, ctx, p) {
   const pano = card.panorama, n = pano.total || 3, i = Math.min(n - 1, pano.part || 0);
-  const M = card.rarete === 'gravure' ? METAUX[card.metal] || METAUX.or : null;
-  const img = M && card.image ? Object.assign({}, card.image, { filtre: M.filtre }) : card.image;
-  const cat = card.categorie, atout = cat !== 'moment', isCit = cat === 'citation';
+  const img = card.image;
+  const cat = card.categorie, atout = cat !== 'moment', isCit = false;   // une citation n'entre pas dans un panorama
   const theme = TH[card.theme] || THEMES[0], C = atout ? CATS[cat] : null;
   const warn = [];
   let photo;
@@ -1327,12 +1184,10 @@ function rendrePanorama(card, ctx, p) {
     const fl = FILTRES[img.filtre] ? `<defs><filter id="${p}pf" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">${FILTRES[img.filtre].svg}</filter></defs>` : '';
     photo = `${fl}<rect x="22" y="22" width="460" height="660" fill="#FFFFFF"/><image href="${img.data}" x="${f1(ix)}" y="${f1(iy)}" width="${f1(iw)}" height="${f1(ih)}" preserveAspectRatio="none"${fl ? ` filter="url(#${p}pf)"` : ''}/>`;
   } else photo = imageDans(null, PLEINE, p, atout ? { c: C.c } : theme, { placeholder: 'Ajoute une photo en largeur', mini: true });
-  let out = M ? bordureMetal(M, p) : card.rarete === 'secrete' ? bordurePrisme(p) : bordureRarete(card, p);
+  let out = bordureRarete(card, p);
   out += atout ? fondAtout(C, false, p, photo) : fondInterieur(theme, false, p, photo);
-  if (M && M.arc) out += arcOverlay(p);
   // Tout le texte en bas : la photo reste libre en haut, d'une carte à l'autre. Le bloc se construit de bas en haut.
   // ctx.panoHaut (hauteur du bloc le plus haut du panorama) aligne les titres des cartes voisines.
-  if (M && !atout && card.metal && card.metal !== 'or') out += `<rect x="21.25" y="21.25" width="461.5" height="661.5" rx="10.75" fill="none" stroke="${M.lisere}" stroke-width="1.5"/>`;
   const div = 'rgba(255,255,255,.35)', OR = '#F4DD98';
   let bas = '', y = 648;
   if (atout) {
@@ -1354,17 +1209,14 @@ function rendrePanorama(card, ctx, p) {
     y -= qf.lines.length * qf.f.size * 1.18; bas += TL(252, y + qf.f.size * 0.9, qf.lines, qf.f, '#FFFFFF', 1.18, { anchor: 'middle' }); y -= 10;
   } else if (!atout) {
     const themeL = Object.assign({}, theme, { k: tint(theme.c, 0.6), talent: '#FFB8A8' });
-    const pp = petitePhraseSur(card, 42, 420, 'rgba(255,255,255,0.86)');
-    if (!pp.ok) warn.push('petitePhrase');
-    y -= pp.h; bas += pp.svg(y + 2);
-    y -= 46; bas += stats(card, themeL, '#FFFFFF', 42, 420, y, div, true);
-    const z = zoneCapacites(card, themeL, '#FFFFFF', 42, 420, 0, 220, div);
-    if (!z.ok) warn.push('capacites');
-    y -= z.h + 10; bas += zoneCapacites(card, themeL, '#FFFFFF', 42, 420, y, 220, div).svg; y -= 4;
+    const B = blocMoment(card, themeL, '#FFFFFF', 42, 420, y, div, { ppInk: 'rgba(255,255,255,0.86)', haut: TIERS });
+    if (!B.ok) warn.push('capacites');
+    bas += B.svg; y = B.top - 6;
   } else {
-    const tb = texteAtoutSur(card, null, '#FFFFFF', 220, 420);
+    const maxE = Math.max(60, y - (cat === 'personnage' ? 32 : 0) - TIERS);
+    const tb = texteAtoutSur(card, null, '#FFFFFF', maxE, 420);
     if (!tb.ok) warn.push('effet');
-    y -= tb.h; bas += texteAtoutSur(card, y, '#FFFFFF', 220, 420, 42).svg; y -= 8;
+    y -= tb.h; bas += texteAtoutSur(card, y, '#FFFFFF', maxE, 420, 42).svg; y -= 8;
     if (cat === 'personnage') { y -= 24; bas += pilule(42, y, 'APPARITIONS : ' + (card.apparitions || 1), '#FFFFFF', C.fonce, 0.92); y -= 8; }
   }
   // en-tête du bloc : pastilles, nom (+ PS), sous-titre ; aligné sur le plus haut des blocs voisins
@@ -1397,10 +1249,10 @@ function rendrePanorama(card, ctx, p) {
   // voile : fondu depuis la photo, soutenu sous le texte, jusqu'en bas
   const yv = Math.max(22, y - 90), kv = f1(Math.max(0.05, Math.min(0.95, (y - 6 - yv) / (682 - yv))));
   out += `<defs><linearGradient id="${p}vb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E0B1E" stop-opacity="0"/><stop offset="${kv}" stop-color="#0E0B1E" stop-opacity="0.62"/><stop offset="1" stop-color="#0E0B1E" stop-opacity="0.84"/></linearGradient></defs><rect x="22" y="${f1(yv)}" width="460" height="${f1(682 - yv)}" fill="url(#${p}vb)" clip-path="url(#${p}int)"/>`;
-  if (card.promo) out += bandeauPromo({ x: 22, y: 22, w: 460, h: 660 }, p);
+  if (card.promo) out += bandeauPromo({ x: 22, y: 22, w: 460, h: Math.max(90, y - 30) }, p);
   if (!(img && img.data) && y - 22 > 110) out += marqueurImage(atout ? C.c : theme.c, 252, 22 + (y - 22) / 2 - 6, 'Ajoute une photo en largeur');
   out += bas + tete;
-  out += pied(card, ctx, 42, 420, 671.5, null, '#FFFFFF', { marque: 'rgba(255,255,255,0.85)' });
+  out += pied(card, ctx, 42, 420, 671.5, null, '#FFFFFF', { marque: 'rgba(255,255,255,0.85)', clair: true });
   return { svg: out, warn, fen: PLEINE, panoHaut: hautNat, tampon: { x: 380, y: Math.max(120, Math.min(200, 22 + (y - 22) / 2)) } };
 }
 
@@ -1450,31 +1302,31 @@ function tamponSvg(t, p, cx, cy, ctx) {
   const angle = t.angle == null ? -14 : t.angle;
   return `<defs>${g}</defs><g transform="translate(${f1(cx)} ${f1(cy)}) rotate(${angle}) scale(${f1(t.echelle || 1.12)})" filter="url(#${p}grunge)" opacity="0.95">${corps}</g>`;
 }
+let SCEAU = null;   // centre du macaron Promo de la carte en cours de dessin
 function placeTampon(card, r) {
-  if (r.tampon) return r.tampon;
   const f = r.fen;
-  if (!f || f.w >= 450) return { x: 380, y: 200 };
-  return { x: f.x + f.w - 88, y: f.y + Math.min(f.h - 70, 112) };
+  let pos = r.tampon ? Object.assign({}, r.tampon) : !f || f.w >= 450 ? { x: 380, y: 200 } : { x: f.x + f.w - 88, y: f.y + Math.min(f.h - 70, 112) };
+  // avec le macaron Promo (en haut à droite), le tampon descend juste en dessous
+  if (SCEAU && Math.hypot(pos.x - SCEAU.x, pos.y - SCEAU.y) < 125) pos.y = SCEAU.y + 125;
+  return pos;
 }
 
 // ================= Aiguillage =================
 function hauteurPanorama(card, ctx) {
-  if (!card || card.categorie === 'theme' || !card.panorama || !(card.panorama.total > 1)) return 0;
+  if (!card || card.categorie === 'theme' || card.categorie === 'citation' || !card.panorama || !(card.panorama.total > 1)) return 0;
   return rendrePanorama(Object.assign({}, card, { image: null, tampon: null, promo: false }), Object.assign({}, ctx || {}, { panoHaut: 0, p: 'hp_' }), 'hp_').panoHaut || 0;
 }
 function renderCard(card, ctx) {
   ctx = ctx || {};
   const p = ctx.p || 'c', cat = card.categorie || 'moment';
   let r;
-  if (cat !== 'theme' && card.panorama && card.panorama.total > 1) r = rendrePanorama(card, ctx, p);
-  else if (cat !== 'theme' && card.rarete === 'illustration') r = rendreIllustration(card, ctx, p);
-  else if (cat !== 'theme' && card.rarete === 'gravure') r = rendreIllustration(card, ctx, p, card.metal || 'or');
-  else if (cat !== 'theme' && card.rarete === 'illustration-speciale') r = rendreSpeciale(card, ctx, p);
+  SCEAU = null;
+  if (cat !== 'theme' && cat !== 'citation' && card.panorama && card.panorama.total > 1) r = rendrePanorama(card, ctx, p);
   else if (cat !== 'theme' && card.rarete === 'secrete') r = rendreSecrete(card, ctx, p);
   else r = renderBase(card, ctx);
-  if (card.tampon && card.tampon.modele) { const pos = placeTampon(card, r); r = Object.assign({}, r, { svg: r.svg + tamponSvg(card.tampon, p, pos.x, pos.y, ctx) }); }
+  if (card.tampon && card.tampon.modele) { const pos = placeTampon(card, r); r = Object.assign({}, r, { svg: r.svg + tamponSvg(pos.echelle ? Object.assign({}, card.tampon, { echelle: pos.echelle }) : card.tampon, p, pos.x, pos.y, ctx) }); }
   return r;
 }
 
-window.Memodex = { TAMPONS, ENCRES, METAUX, RARETES_SECRETES, RARETES_PLEINES, PANO_ECART, symboleRarete, hauteurPanorama, THEMES, TH, CATS, RARETES, RAR, MOIS, GLYPHS, FILTRES, SYMBOLES, SYM, renderCard, verso, boosterPage, boosterFace, boosterOuvert, boosterMorceau, boosterTrait, numeros, libelleSerie, badge, moisSym, symbole, rareteSym, tint, shade, esc, width, fnt };
+window.Memodex = { TAMPONS, ENCRES, RARETES_SECRETES, RARETES_PLEINES, PANO_ECART, TIERS, symboleRarete, hauteurPanorama, THEMES, TH, CATS, RARETES, RAR, MOIS, GLYPHS, FILTRES, SYMBOLES, SYM, renderCard, verso, boosterPage, boosterFace, boosterOuvert, boosterMorceau, boosterTrait, numeros, libelleSerie, badge, moisSym, symbole, rareteSym, tint, shade, esc, width, fnt };
 })();

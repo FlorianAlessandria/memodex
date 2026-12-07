@@ -81,52 +81,31 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3.vivant .c3-pail{animation-duration:5.3s;animation-direction:alternate-reverse}
 .c3.actif .c3-foil,.c3.actif .c3-pail{animation-play-state:paused}
 @keyframes derive{from{transform:translate(-9%,-6%)}to{transform:translate(9%,6%)}}
-/* rare : un reflet de lumière qui glisse */
-.c3[data-r=rare] .c3-cf{mix-blend-mode:overlay;opacity:calc(.4 + var(--o) * .6)}
-.c3[data-r=rare] .c3-foil{background-image:linear-gradient(115deg,transparent 33%,rgba(0,0,0,.16) 41%,rgba(255,255,255,.95) 47%,rgba(255,255,255,.5) 50%,rgba(0,0,0,.12) 56%,transparent 63%);background-size:200% 200%}
-/* holo : un arc-en-ciel nacré, avec des paillettes */
-.c3[data-r=holo] .c3-cf{mix-blend-mode:color;opacity:calc(.24 + var(--o) * .24)}
+/* Un effet par rareté, toujours présent (il n'y a rien à choisir). */
+/* peu commune : la bordure argent s'allume ; un reflet blanc glisse sur le cadre seulement */
+.c3[data-r=peu-commune] .c3-cf{mix-blend-mode:overlay;opacity:calc(.35 + var(--o) * .65);-webkit-mask:linear-gradient(#000 0 0),linear-gradient(#000 0 0) 50% 50%/91.3% 93.75% no-repeat;-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0),linear-gradient(#000 0 0) 50% 50%/91.3% 93.75% no-repeat;mask-composite:exclude}
+.c3[data-r=peu-commune] .c3-foil{background-image:linear-gradient(115deg,transparent 28%,rgba(255,255,255,.9) 44%,#fff 50%,rgba(255,255,255,.9) 56%,transparent 72%);background-size:200% 200%}
+/* rare : un reflet doré balaie toute la carte */
+.c3[data-r=rare] .c3-cf{mix-blend-mode:overlay;opacity:calc(.45 + var(--o) * .55)}
+.c3[data-r=rare] .c3-foil{background-image:linear-gradient(115deg,transparent 32%,rgba(120,80,0,.2) 40%,rgba(255,224,140,.95) 47%,rgba(255,246,214,.8) 50%,rgba(120,80,0,.16) 57%,transparent 64%);background-size:200% 200%}
+/* holo : seule la photo devient holographique (arc-en-ciel et paillettes) ; sa place vient du dessin */
+.c3[data-r=holo] .c3-cf,.c3[data-r=holo] .c3-cp{-webkit-mask:linear-gradient(#000 0 0) var(--fpx,0%) var(--fpy,0%)/var(--fw,100%) var(--fh,100%) no-repeat;mask:linear-gradient(#000 0 0) var(--fpx,0%) var(--fpy,0%)/var(--fw,100%) var(--fh,100%) no-repeat}
+.c3[data-r=holo] .c3-cf{mix-blend-mode:color;opacity:calc(.1 + var(--o) * .2)}
 .c3[data-r=holo] .c3-foil{background-image:repeating-linear-gradient(110deg,hsl(0 90% 60%) 0%,hsl(50 95% 55%) 3%,hsl(120 80% 50%) 6%,hsl(190 90% 55%) 9%,hsl(260 85% 65%) 12%,hsl(320 90% 62%) 15%,hsl(360 90% 60%) 18%);background-size:150% 150%}
 .c3[data-r=holo] .c3-pail{background-image:radial-gradient(circle,#fff 0 1px,rgba(110,90,150,.3) 1.4px,transparent 2px),radial-gradient(circle,#fff 0 .7px,rgba(110,90,150,.25) 1.1px,transparent 1.6px),radial-gradient(circle,#fff6d8 0 1.1px,rgba(150,120,60,.3) 1.5px,transparent 2.1px);background-repeat:repeat;background-size:17px 21px,29px 23px,41px 47px;background-position:0 0,7px 11px,23px 5px}
-/* full art et secrète : une dorure texturée */
-.c3[data-r=full-art] .c3-cf{mix-blend-mode:overlay;opacity:calc(.36 + var(--o) * .38)}
-.c3[data-r=secrete] .c3-cf{mix-blend-mode:overlay;opacity:calc(.48 + var(--o) * .37)}
-.c3[data-r=full-art] .c3-foil,.c3[data-r=secrete] .c3-foil{background-image:linear-gradient(120deg,#6e4f14 0%,#f7e3a2 28%,#fff6d2 43%,#c9a24c 55%,#f2d68a 75%,#7a5a18 100%);background-size:200% 200%}
-.c3[data-r=full-art] .c3-cp,.c3[data-r=secrete] .c3-cp{mix-blend-mode:overlay}
-.c3[data-r=full-art] .c3-pail,.c3[data-r=secrete] .c3-pail{background-image:radial-gradient(circle,#fffbe8 0 .9px,transparent 1.6px),repeating-linear-gradient(45deg,rgba(255,255,255,0) 0 3px,rgba(255,244,205,.55) 3px 4px);background-repeat:repeat;background-size:23px 27px,auto}
-/* promo : des reflets pastel */
-.c3[data-r=promo] .c3-cf{mix-blend-mode:color;opacity:calc(.2 + var(--o) * .2)}
-.c3[data-r=promo] .c3-foil{background-image:linear-gradient(125deg,#ff9ad8 0%,#9ae6ff 25%,#ffe58a 50%,#c6a8ff 75%,#ff9ad8 100%);background-size:200% 200%}
-/* illustration : un reflet doré qui glisse sur toute la photo */
-.c3[data-r=illustration] .c3-cf{mix-blend-mode:overlay;opacity:calc(.42 + var(--o) * .5)}
-.c3[data-r=illustration] .c3-foil{background-image:linear-gradient(115deg,transparent 30%,rgba(120,90,20,.18) 40%,rgba(255,236,190,.95) 47%,rgba(255,255,255,.6) 50%,rgba(232,196,106,.3) 56%,transparent 65%);background-size:200% 200%}
-.c3[data-r=illustration] .c3-pail{background-image:radial-gradient(circle,#fff7dc 0 1px,transparent 1.7px);background-repeat:repeat;background-size:37px 43px}
-/* illustration spéciale : une texture fine qui accroche la lumière, un reflet doré, des étoiles */
-.c3[data-r=speciale] .c3-cf{mix-blend-mode:overlay;opacity:calc(.5 + var(--o) * .45)}
-.c3[data-r=speciale] .c3-foil{background-image:linear-gradient(115deg,transparent 28%,rgba(255,240,200,.9) 46%,rgba(255,255,255,.6) 50%,transparent 66%),repeating-linear-gradient(0deg,rgba(255,255,255,0) 0 5px,rgba(255,244,205,.45) 5px 6px);background-size:200% 200%,auto}
-.c3[data-r=speciale] .c3-pail{background-image:radial-gradient(circle,#fffbe8 0 .9px,transparent 1.6px);background-repeat:repeat;background-size:19px 23px}
-.c3[data-r=speciale] .c3-cp{mix-blend-mode:overlay}
-/* gravure : toute la matière brille (or, argent ou arc-en-ciel) */
-.c3[data-r^=gravure] .c3-cf{mix-blend-mode:overlay;opacity:calc(.5 + var(--o) * .4)}
-.c3[data-r=gravure] .c3-foil{background-image:linear-gradient(120deg,#6e4f14 0%,#f7e3a2 28%,#fff6d2 43%,#c9a24c 55%,#f2d68a 75%,#7a5a18 100%);background-size:200% 200%}
-.c3[data-r=gravure-argent] .c3-foil{background-image:linear-gradient(120deg,#4e555e 0%,#f2f4f7 28%,#ffffff 43%,#a9b0b8 55%,#e9edf2 75%,#5e6670 100%);background-size:200% 200%}
-.c3[data-r=gravure-arc] .c3-cf{mix-blend-mode:color;opacity:calc(.3 + var(--o) * .3)}
-.c3[data-r=gravure-arc] .c3-foil{background-image:repeating-linear-gradient(110deg,hsl(0 90% 60%) 0%,hsl(50 95% 55%) 3%,hsl(120 80% 50%) 6%,hsl(190 90% 55%) 9%,hsl(260 85% 65%) 12%,hsl(320 90% 62%) 15%,hsl(360 90% 60%) 18%);background-size:150% 150%}
-.c3[data-r^=gravure] .c3-pail{background-image:radial-gradient(circle,#fffbe8 0 .9px,transparent 1.6px),repeating-linear-gradient(45deg,rgba(255,255,255,0) 0 3px,rgba(255,244,205,.5) 3px 4px);background-repeat:repeat;background-size:23px 27px,auto}
-.c3[data-r^=gravure] .c3-cp{mix-blend-mode:overlay}
-/* secrète : le prisme, arc-en-ciel vif, éclats blancs et étoiles qui scintillent */
+.c3[data-r=holo] .c3-cp{mix-blend-mode:screen;opacity:calc(.3 + var(--o) * .45)}
+/* full art : la nacre — voile irisé pastel et fine gravure croisée qui accroche la lumière */
+.c3[data-r=full-art] .c3-cf{mix-blend-mode:color;opacity:calc(.08 + var(--o) * .2)}
+.c3[data-r=full-art] .c3-foil{background-image:linear-gradient(125deg,#ff8fc6 0%,#ffd9ec 14%,#7fd8ff 30%,#d6f3ff 44%,#b69cff 60%,#efe6ff 74%,#ffcf6e 90%,#ff8fc6 100%);background-size:200% 200%}
+.c3[data-r=full-art] .c3-cp{mix-blend-mode:overlay;opacity:calc(.06 + var(--o) * .22)}
+.c3[data-r=full-art] .c3-pail{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,0) 0 3px,rgba(255,255,255,.55) 3px 3.8px),repeating-linear-gradient(-45deg,rgba(255,255,255,0) 0 3px,rgba(255,255,255,.4) 3px 3.8px);background-repeat:repeat;background-size:auto}
+/* secrète : le prisme, arc-en-ciel sur les bords, éclats blancs et étoiles qui scintillent */
 .c3[data-r=secrete] .c3-cf{mix-blend-mode:color;opacity:calc(.08 + var(--o) * .22)}
 .c3[data-r=secrete] .c3-foil{background-image:repeating-linear-gradient(110deg,hsl(0 90% 60%) 0%,hsl(50 95% 55%) 3%,hsl(120 80% 50%) 6%,hsl(190 90% 55%) 9%,hsl(260 85% 65%) 12%,hsl(320 90% 62%) 15%,hsl(360 90% 60%) 18%);background-size:150% 150%}
 .c3[data-r=secrete] .c3-pail{background-image:radial-gradient(circle,#fff 0 1.2px,rgba(200,180,255,.35) 1.7px,transparent 2.4px),radial-gradient(circle,#fff 0 .8px,transparent 1.4px);background-repeat:repeat;background-size:33px 39px,23px 27px;background-position:0 0,6px 9px}
 .c3[data-r=secrete] .c3-cp{mix-blend-mode:screen;opacity:calc(.2 + var(--o) * .35)}
 .c3[data-r=secrete] .c3-cf,.c3[data-r=secrete] .c3-cp{-webkit-mask:radial-gradient(ellipse 62% 58% at 50% 50%,rgba(0,0,0,.3) 60%,#000 100%);mask:radial-gradient(ellipse 62% 58% at 50% 50%,rgba(0,0,0,.3) 60%,#000 100%)}
 .c3[data-r=secrete] .c3-etoiles path{fill:#FFFFFF;stroke:rgba(150,110,200,.55)}
-/* reverse : tout brille sauf la photo */
-.c3[data-r=reverse] .c3-cf{mix-blend-mode:color;opacity:calc(.26 + var(--o) * .28)}
-.c3[data-r=reverse] .c3-foil{background-image:repeating-linear-gradient(110deg,hsl(0 90% 60%) 0%,hsl(50 95% 55%) 3%,hsl(120 80% 50%) 6%,hsl(190 90% 55%) 9%,hsl(260 85% 65%) 12%,hsl(320 90% 62%) 15%,hsl(360 90% 60%) 18%);background-size:150% 150%}
-.c3[data-r=reverse] .c3-pail{background-image:radial-gradient(circle,#fff 0 1px,rgba(110,90,150,.3) 1.4px,transparent 2px),radial-gradient(circle,#fff6d8 0 1.1px,rgba(150,120,60,.3) 1.5px,transparent 2.1px);background-repeat:repeat;background-size:17px 21px,41px 47px;background-position:0 0,23px 5px}
-.c3[data-r=reverse][data-fen=m] .c3-cf,.c3[data-r=reverse][data-fen=m] .c3-cp{-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 504 704' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H504V704H0ZM37 82H467V332H37Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 504 704' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H504V704H0ZM37 82H467V332H37Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
-.c3[data-r=reverse][data-fen=a] .c3-cf,.c3[data-r=reverse][data-fen=a] .c3-cp{-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 504 704' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H504V704H0ZM37 94H467V348H37Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 504 704' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H504V704H0ZM37 94H467V348H37Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
 .c3-cp{opacity:calc(.35 + var(--o) * .5)}
 /* cartes sans brillance : un très léger reflet de carton, seulement quand la carte bouge */
 .c3-carton{position:absolute;inset:-25%;display:block;background:linear-gradient(115deg,rgba(255,255,255,0) 36%,rgba(255,255,255,.13) 46%,rgba(255,255,255,.18) 50%,rgba(255,255,255,.13) 54%,rgba(255,255,255,0) 64%);background-size:167% 167%;background-repeat:no-repeat;background-position:var(--mx) var(--my);opacity:var(--o)}
@@ -138,19 +117,15 @@ body[data-vue=atelier] #vAtelier{display:grid}
 /* Le calque de lumière s'agrandit (même dessin, même place au repos) : en glissant, il balaie toute
    la carte, comme sous la souris. Les paillettes, elles, restent imprimées sur la carte et scintillent. */
 .c3.gyro .c3-foil,.c3.gyro .c3-carton{inset:-75%;background-position:50% 50%}
-.c3.gyro[data-r=rare] .c3-foil,.c3.gyro[data-r=full-art] .c3-foil,.c3.gyro[data-r=secrete] .c3-foil,.c3.gyro[data-r=promo] .c3-foil{background-size:120% 120%}
-.c3.gyro[data-r=holo] .c3-foil{background-size:90% 90%}
-.c3.gyro[data-r=illustration] .c3-foil,.c3.gyro[data-r=gravure] .c3-foil,.c3.gyro[data-r=gravure-argent] .c3-foil{background-size:120% 120%}
-.c3.gyro[data-r=speciale] .c3-foil{background-size:120% 120%,auto}
-.c3.gyro[data-r=gravure-arc] .c3-foil,.c3.gyro[data-r=reverse] .c3-foil,.c3.gyro[data-r=secrete] .c3-foil{background-size:90% 90%}
+.c3.gyro[data-r=peu-commune] .c3-foil,.c3.gyro[data-r=rare] .c3-foil,.c3.gyro[data-r=full-art] .c3-foil{background-size:120% 120%}
+.c3.gyro[data-r=holo] .c3-foil,.c3.gyro[data-r=secrete] .c3-foil{background-size:90% 90%}
 .c3.gyro .c3-carton{background-size:100% 100%}
 /* au téléphone, la dérive au repos s'arrête : sinon, ajoutée au glissement, elle ferait voir le bord du calque */
 .c3.gyro .c3-foil,.c3.gyro .c3-pail,.c3.gyro .c3-carton{animation:none}
-/* étoiles qui scintillent : secrète, promo */
+/* étoiles qui scintillent : secrète */
 .c3-etoiles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;display:block}
 .c3.vivant .c3-etoiles{will-change:transform}
 .c3-etoiles path{fill:#FFF4CC;stroke:rgba(150,110,30,.55);stroke-width:.3;transform-box:fill-box;transform-origin:center;animation:scintille 2.8s ease-in-out infinite;opacity:0}
-.c3[data-r=promo] .c3-etoiles path{fill:#FBE3FF;stroke:rgba(150,90,170,.55)}
 @keyframes scintille{0%,100%{opacity:0;transform:scale(.2) rotate(0)}40%{opacity:1;transform:scale(1) rotate(20deg)}60%{opacity:.6;transform:scale(.75) rotate(30deg)}}
 @media (prefers-reduced-motion:reduce){.c3.vivant .c3-foil,.c3.vivant .c3-pail,.c3-etoiles path,.o-paquet.flotte,.o-rayons{animation:none}.c3-etoiles path{opacity:.8}}
 /* éclats et étincelles */
@@ -264,15 +239,11 @@ body[data-vue=atelier] #vAtelier{display:grid}
 @keyframes tremble{0%{translate:0 0}25%{translate:-2px 1px}50%{translate:2px -1px}75%{translate:-1px -2px}100%{translate:1px 2px}}
 /* lueurs : préparées une fois, on ne fait varier que leur opacité */
 .o-lueur{position:absolute;inset:0;border-radius:6.35%/4.55%;opacity:0;transition:opacity .45s ease;will-change:opacity;pointer-events:none}
-.o-carte[data-r=rare] .o-lueur{box-shadow:0 0 26px 6px rgba(225,238,255,.75)}
+.o-carte[data-r=peu-commune] .o-lueur{box-shadow:0 0 22px 5px rgba(235,240,248,.75)}
+.o-carte[data-r=rare] .o-lueur{box-shadow:0 0 26px 6px rgba(255,226,150,.8)}
 .o-carte[data-r=holo] .o-lueur{box-shadow:0 0 28px 8px rgba(140,220,255,.8),0 0 72px 26px rgba(255,120,200,.42)}
-.o-carte[data-r=full-art] .o-lueur,.o-carte[data-r=secrete] .o-lueur{box-shadow:0 0 30px 10px rgba(255,214,120,.9),0 0 84px 30px rgba(255,190,80,.5)}
-.o-carte[data-r=illustration] .o-lueur{box-shadow:0 0 30px 10px rgba(150,170,255,.85),0 0 84px 30px rgba(232,196,106,.45)}
-.o-carte[data-r=speciale] .o-lueur,.o-carte[data-r=gravure] .o-lueur{box-shadow:0 0 32px 12px rgba(255,214,120,.95),0 0 96px 34px rgba(255,190,80,.55)}
-.o-carte[data-r=gravure-argent] .o-lueur{box-shadow:0 0 32px 12px rgba(235,240,248,.95),0 0 96px 34px rgba(190,205,225,.55)}
-.o-carte[data-r=gravure-arc] .o-lueur,.o-carte[data-r=secrete] .o-lueur{box-shadow:0 0 30px 10px rgba(255,150,215,.85),0 0 64px 24px rgba(120,220,255,.6),0 0 120px 44px rgba(255,230,140,.45)}
-.o-carte[data-r=reverse] .o-lueur{box-shadow:0 0 28px 8px rgba(140,220,255,.8),0 0 72px 26px rgba(255,120,200,.42)}
-.o-carte[data-r=promo] .o-lueur{box-shadow:0 0 28px 8px rgba(214,150,255,.85),0 0 72px 26px rgba(255,170,230,.45)}
+.o-carte[data-r=full-art] .o-lueur{box-shadow:0 0 30px 10px rgba(255,255,255,.9),0 0 84px 30px rgba(214,196,255,.5)}
+.o-carte[data-r=secrete] .o-lueur{box-shadow:0 0 30px 10px rgba(255,150,215,.85),0 0 64px 24px rgba(120,220,255,.6),0 0 120px 44px rgba(255,230,140,.45)}
 .o-carte.brille .o-lueur,.o-carte.dore .o-lueur{opacity:1}
 .o-carte.lueur .o-lueur{opacity:.6}
 .o-carte.retourne .o-lueur{opacity:0;transition-duration:.15s}
