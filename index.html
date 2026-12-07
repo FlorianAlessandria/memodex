@@ -761,10 +761,18 @@ dialog.nouv .nv-rangee svg{width:84px;border-radius:5px}
   dialog.nouv{width:100vw;max-width:100vw;max-height:100dvh;height:100dvh;margin:0;border-radius:0;padding:calc(12px + env(safe-area-inset-top)) 14px calc(10px + env(safe-area-inset-bottom));display:none}
   dialog.nouv[open]{display:flex;flex-direction:column}
   dialog.nouv .nv-corps{flex:1;min-height:0;overflow-y:auto}
-  dialog.nouv .nv-tuile{flex-basis:96px}
-  dialog.nouv .nv-tuile svg{width:84px}
-  dialog.nouv .nv-rangee svg{width:68px}
-  dialog.nouv #nvPanos{flex-wrap:wrap}
+  /* au téléphone, tout se voit d'un coup : des grilles au lieu de rangées qu'il faut faire défiler */
+  dialog.nouv .nv-ligne{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;overflow:visible;padding:2px 0 6px;scroll-snap-type:none}
+  dialog.nouv #nvRaretes,dialog.nouv #nvThemes{grid-template-columns:repeat(3,minmax(0,1fr))}
+  dialog.nouv .nv-tuile{flex:none;min-width:0;padding:5px 2px;gap:4px;font-size:11.5px;line-height:1.15;text-align:center}
+  dialog.nouv .nv-tuile svg{width:100%;max-width:84px}
+  dialog.nouv #nvPanos{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+  dialog.nouv .nv-pano{flex:0 0 auto;padding:6px}
+  dialog.nouv .nv-rangee{gap:3px;justify-content:center}
+  dialog.nouv .nv-rangee svg{width:52px;max-width:none}
+  .galerie-rar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;scroll-snap-type:none;padding:2px 0 6px}
+  .galerie-rar button{flex:none;min-width:0}
+  .galerie-rar .vig{width:100%;max-width:76px}
 }
 #form fieldset,#form .champ{min-width:0}
 .galerie-rar{width:100%;max-width:100%}
