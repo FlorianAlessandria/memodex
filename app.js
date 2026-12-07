@@ -1089,7 +1089,7 @@ function blocFinitions(card) {
   const cat = card.categorie, pl = pleine(card), pano = panoDe(card);
   let h = '<fieldset><legend>Finitions</legend>';
   if (card.rarete === 'gravure') h += champ('Matière de la gravure', 'metal', { type: 'select', options: Object.keys(M.METAUX).map(k => [k, M.METAUX[k].nom]) });
-  if (card.rarete === 'illustration-speciale') h += champ('Histoire (texte de l’Illustration spéciale)', 'histoire', { type: 'textarea', rows: 3, warn: 'histoire', ph: card.petitePhrase || card.effet1 || 'Ce qu’on veut se rappeler de ce moment.' });
+  if (card.rarete === 'illustration-speciale' && card.categorie !== 'citation') h += champ('Histoire (texte de l’Illustration spéciale)', 'histoire', { type: 'textarea', rows: 3, warn: 'histoire', ph: 'Ce qu’on veut se rappeler de ce moment.' });
   if (!pl && cat !== 'citation') h += champ('Reverse : le fond brille, la photo reste mate', 'reverse', { type: 'select', options: [['', 'Non'], ['theme', cat === 'moment' || cat === 'theme' ? 'Oui, motif du thème' : 'Oui, motif de la catégorie'], ['etoiles', 'Oui, étoiles (très rare)']] });
   const t = card.tampon || {};
   h += `<div class="ligne">${champ('Tampon', 'tampon.modele', { type: 'select', options: [['', 'Aucun']].concat(M.TAMPONS.map(m => [m.id, m.nom]), [['perso', 'Le mien…']]) })}${t.modele ? champ('Encre', 'tampon.encre', { type: 'select', options: [['', 'Celle du modèle']].concat(Object.keys(M.ENCRES).map(k => [k, k[0].toUpperCase() + k.slice(1)])) }) : ''}</div>`;

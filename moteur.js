@@ -918,6 +918,22 @@ function texteAtoutSur(card, top, ink, maxH, largeur) {
   best.parts.forEach(pt => { out += TL(47, top + pt.y + pt.f.size * 0.95, pt.lines, pt.f, ink, 1.3); });
   return Object.assign(best, { svg: out });
 }
+// Petite phrase en italique (Moments) : { h, ok, svg(top) }
+function petitePhraseSur(card, x0, w, ink, anchor) {
+  if (!card.petitePhrase) return { h: 0, ok: true, svg: () => '' };
+  const r = fitBlock(card.petitePhrase, fnt('N', 500, 13, true), 13, 10, w, 2, 1.25);
+  const h = r.lines.length * r.f.size * 1.25 + 8;
+  const x = anchor === 'middle' ? x0 + w / 2 : x0;
+  return { h, ok: r.ok, svg: top => TL(x, top + r.f.size, r.lines, r.f, ink, 1.25, anchor === 'middle' ? { anchor: 'middle' } : undefined) };
+}
+// Ligne « Évolue de … · infos » des Moments
+function sousMoment(card, ctx) {
+  const evo = card.stade === 'evolution-1' || card.stade === 'evolution-2';
+  let sous = card.infos || '';
+  if (evo) { const de = (ctx.vignette && ctx.vignette.nom) || card.evolueDeNom || ''; if (de) sous = 'Évolue de ' + de + (sous ? ' · ' + sous : ''); }
+  return sous;
+}
+const libStade = card => card.stade === 'evolution-1' ? 'ÉVOLUTION 1' : card.stade === 'evolution-2' ? 'ÉVOLUTION 2' : 'BASE';
 function regleSur(card, C, fonce, clair, alpha) {
   const t = card.regle != null && card.regle !== '' ? card.regle : C.regle;
   const tt = card.titreRegle && card.titreRegle.trim() ? card.titreRegle.trim().toLocaleUpperCase('fr-FR') : C.titreRegle;
@@ -961,6 +977,8 @@ function rendreIllustration(card, ctx, p, metal) {
   if (M && M.arc) out += arcOverlay(p);
   if (M) out += filetInterieur(M.filet, 0.85);
   const etoiles = M ? 3 : 1;
+  // sur la Gravure, le filet métallique passe en bas : le pied remonte au-dessus
+  const piedY = M ? 662 : 671.5, regleBas = M ? 644 : 652;
   const divider = 'rgba(255,255,255,0.35)';
   if (!atout) {
     out += voile(p, 'vh', 22, 180, dark, 0.66, 0);
@@ -974,20 +992,23 @@ function rendreIllustration(card, ctx, p, metal) {
     if (card.ps) out += TS(psx - psw - 4 - plw, cy + 10, 'PS', plf, psc);
     const pl = plaqueStade(evo ? (card.stade === 'evolution-1' ? 'ÉVOLUTION 1' : 'ÉVOLUTION 2') : 'BASE', hx0, cy - 11); out += pl.svg;
     const nx = hx0 + pl.w + 9, nameRight = psx - psw - (card.ps ? plw + 14 : 6);
-    const r = fitLine(card.nom || '', fnt('F', 600, 31), 31, 18, nameRight - nx);
+    const r = fitLine(card.nom || '', fnt('F', 600, 31), 31, 13, nameRight - nx);
     if (!r.ok) warn.push('nom');
     out += TS(nx, cy + 11, card.nom || '', r.f, txt);
     let sous = card.infos || '';
     if (evo) { const de = (ctx.vignette && ctx.vignette.nom) || card.evolueDeNom || ''; if (de) sous = 'Évolue de ' + de + (sous ? ' · ' + sous : ''); }
     if (sous) out += TS(hx0, 100, sous, fitLine(sous, fnt('N', 700, 13, true), 13, 9.5, 420).f, 'rgba(255,255,255,0.9)');
     const themeL = Object.assign({}, theme, { k: M ? M.accent : tint(theme.c, 0.6), talent: M ? M.accent : '#FFB8A8' });
-    const statsY = 671.5 - 22 - 44;
+    const pp = petitePhraseSur(card, 42, 420, rgba(txt, 0.86));
+    if (!pp.ok) warn.push('petitePhrase');
+    const statsY = piedY - 22 - 44 - pp.h;
     const z0 = zoneCapacites(card, themeL, txt, 42, 420, 0, 215, divider);
     if (!z0.ok) warn.push('capacites');
     const capTop = statsY - 12 - z0.h;
     out += voileBas(p, 'vb', capTop - 6, dark, 0.9);
     out += zoneCapacites(card, themeL, txt, 42, 420, capTop, 215, divider).svg;
     out += stats(card, themeL, txt, 42, 420, statsY, divider, true);
+    out += pp.svg(statsY + 46);
   } else {
     out += voile(p, 'vh', 22, 200, M ? M.voile : C.fonce, 0.92, 0);
     const en = enteteAtoutSur(card, C, txt); if (!en.ok) warn.push('nom');
@@ -995,7 +1016,7 @@ function rendreIllustration(card, ctx, p, metal) {
     if (card.infos) out += TS(40, 116, card.infos, fitLine(card.infos, fnt('N', 700, 13, true), 13, 9.5, 420).f, 'rgba(255,255,255,0.92)');
     const rg = regleSur(card, C, M ? M.voile : C.fonce, M ? M.accent : C.clair, M ? 0.7 : 0.78);
     if (!rg.ok) warn.push('regle');
-    const regleTop = 652 - rg.h;
+    const regleTop = regleBas - rg.h;
     if (isCit) {
       const c0 = citationSur(card, C, p, 150, regleTop - 18, txt, M ? M.accent : '#FFE7A8', !aImage);
       if (aImage) out += voileBas(p, 'vb', c0.debut - 10, dark, 0.86);
@@ -1012,7 +1033,7 @@ function rendreIllustration(card, ctx, p, metal) {
     }
     out += rg.svg(regleTop);
   }
-  out += pied(card, ctx, 42, 420, 671.5, null, txt, { marque: 'rgba(255,255,255,0.85)' });
+  out += pied(card, ctx, M ? 60 : 42, M ? 384 : 420, piedY, null, txt, { marque: 'rgba(255,255,255,0.85)' });
   return { svg: out, warn, fen: PLEINE };
 }
 
@@ -1022,41 +1043,72 @@ function rendreSpeciale(card, ctx, p) {
   const theme = TH[card.theme] || THEMES[0], C = atout ? CATS[cat] : null;
   const warn = [];
   const aImage = !!(card.image && card.image.data);
+  const OR = '#F4DD98', SOMBRE = '#100A06', CREME = 'rgba(255,246,220,0.9)';
   let out = bordureRarete(card, p);
   out += fondInterieur(theme, false, p, isCit && !aImage ? fondCitation(C, p) : imageDans(card.image, PLEINE, p, atout ? { c: C.c } : theme, { placeholder: 'Ajoute une image (pleine carte)' }));
   let ondes = ''; for (let y = 10; y < 720; y += 9) { ondes += `M0 ${y}`; for (let k = 0; k < 22; k++) ondes += k ? ' t 24 0' : ' q 12 -4 24 0'; }
   out += `<g clip-path="url(#${p}int)"><path d="${ondes}" fill="none" stroke="#FFFFFF" stroke-opacity="0.055" stroke-width="1.1"/></g>`;
-  out += voile(p, 'vh', 22, 150, '#100A06', 0.55, 0);
-  const histoire = isCit ? ((card.citation && card.citation.phrase) || '') : (card.histoire || card.petitePhrase || card.effet1 || '');
-  const hf = fitBlock(histoire, isCit ? fnt('F', 600, 26) : fnt('N', 600, 18, true), isCit ? 26 : 18, 13, 380, isCit ? 5 : 4, 1.3);
-  if (!hf.ok) warn.push(isCit ? 'phrase' : 'histoire');
-  // citation : contexte sous la phrase, règle en bas (comme sur les autres versions)
-  const rgS = isCit ? regleSur(card, C, '#100A06', '#F4DD98', 0.72) : null;
-  if (rgS && !rgS.ok) warn.push('regle');
-  const cx = isCit && card.citation && card.citation.contexte ? fitBlock(card.citation.contexte, fnt('N', 600, 13, true), 13, 10.5, 380, 3, 1.3) : null;
-  if (cx && !cx.ok) warn.push('contexte');
-  const hp = hf.lines.length * hf.f.size * 1.3, hh = hp + (cx ? cx.lines.length * cx.f.size * 1.3 + 12 : 0);
-  const regleTop = rgS ? 636 - rgS.h : 0, zoneBas = rgS ? regleTop - 22 : 626;
-  const base = isCit && !aImage ? Math.min(zoneBas - hh, (100 + zoneBas) / 2 - (hh - 102) / 2) : zoneBas - hh;
-  out += voileBas(p, 'vb', aImage || !isCit ? base - 100 : 560, '#100A06', 0.93);
-  out += filetInterieur('#F4DD98', 0.9);
-  const lab = atout ? C.label : `MOMENT · ${theme.nom.toLocaleUpperCase('fr-FR')}`;
+  out += voile(p, 'vh', 22, 150, SOMBRE, 0.55, 0);
+  // Le texte se construit de bas en haut : contenu du jeu, puis l'Histoire, puis le titre doré.
+  let base, hf, hp = 0, bas = '';
+  if (isCit) {
+    hf = fitBlock((card.citation && card.citation.phrase) || '', fnt('F', 600, 26), 26, 13, 380, 5, 1.3);
+    if (!hf.ok) warn.push('phrase');
+    const rgS = regleSur(card, C, SOMBRE, OR, 0.72);
+    if (!rgS.ok) warn.push('regle');
+    const cx = card.citation && card.citation.contexte ? fitBlock(card.citation.contexte, fnt('N', 600, 13, true), 13, 10.5, 380, 3, 1.3) : null;
+    if (cx && !cx.ok) warn.push('contexte');
+    hp = hf.lines.length * hf.f.size * 1.3;
+    const hh = hp + (cx ? cx.lines.length * cx.f.size * 1.3 + 12 : 0);
+    const regleTop = 636 - rgS.h, zoneBas = regleTop - 22;
+    base = !aImage ? Math.min(zoneBas - hh, (100 + zoneBas) / 2 - (hh - 102) / 2) : zoneBas - hh;
+    if (cx) bas += TL(252, base + hp + 12 + cx.f.size * 0.4, cx.lines, cx.f, 'rgba(255,246,220,0.85)', 1.3, { anchor: 'middle' });
+    bas += rgS.svg(regleTop);
+  } else {
+    let y = 640;
+    if (atout) {
+      const rg = regleSur(card, C, SOMBRE, OR, 0.72);
+      if (!rg.ok) warn.push('regle');
+      const regleTop = y - rg.h; bas += rg.svg(regleTop); y = regleTop - 12;
+      const tb = texteAtoutSur(card, null, '#FFFFFF', 190, 400);
+      if (!tb.ok) warn.push('effet');
+      y -= tb.h; bas += texteAtoutSur(card, y, '#FFFFFF', 190, 400).svg;
+      if (cat === 'personnage') { y -= 30; bas += pilule(47, y, 'APPARITIONS : ' + (card.apparitions || 1), OR, SOMBRE, 0.92); }
+    } else {
+      const themeL = Object.assign({}, theme, { k: OR, talent: '#FFB8A8' }), div = 'rgba(244,221,152,0.35)';
+      const pp = petitePhraseSur(card, 42, 420, 'rgba(255,246,220,0.85)');
+      if (!pp.ok) warn.push('petitePhrase');
+      y -= pp.h; bas += pp.svg(y);
+      const statsY = y - 46; bas += stats(card, themeL, '#FFFFFF', 42, 420, statsY, div, true);
+      const z = zoneCapacites(card, themeL, '#FFFFFF', 42, 420, 0, 200, div);
+      if (!z.ok) warn.push('capacites');
+      const capTop = statsY - 10 - z.h; bas += zoneCapacites(card, themeL, '#FFFFFF', 42, 420, capTop, 200, div).svg;
+      y = capTop;
+    }
+    y -= 16;
+    hf = card.histoire ? fitBlock(card.histoire, fnt('N', 600, 16, true), 16, 11.5, 390, 3, 1.3) : null;
+    if (hf && !hf.ok) warn.push('histoire');
+    hp = hf ? hf.lines.length * hf.f.size * 1.3 : 0;
+    base = hf ? y - hp : y + 4;
+  }
+  out += voileBas(p, 'vb', isCit && !aImage ? 560 : base - 100, SOMBRE, 0.93);
+  out += filetInterieur(OR, 0.9);
+  const lab = atout ? C.label : `${libStade(card)} · ${theme.nom.toLocaleUpperCase('fr-FR')}`;
   const lf = fnt('N', 900, 11, false, 1.2), lw = width(lab, lf) + 44;
-  out += `<rect x="46" y="46" width="${f1(lw)}" height="26" rx="13" fill="#100A06" fill-opacity="0.55" stroke="#F4DD98" stroke-opacity="0.7"/>`;
-  out += atout ? `<g transform="translate(53 50) scale(0.75)">${iconeAtout(cat, '#F4DD98', '#100A06')}</g>` : badge(theme, 51, 49, 20);
-  out += T(78, 63.5, lab, lf, '#F4DD98');
-  if (!atout && card.ps) { const f = fnt('F', 700, 18); const w = width('PS ' + card.ps, f) + 24; out += `<rect x="${f1(458 - w)}" y="46" width="${f1(w)}" height="26" rx="13" fill="#100A06" fill-opacity="0.55" stroke="#F4DD98" stroke-opacity="0.7"/>` + T(458 - w / 2, 65, 'PS ' + card.ps, f, '#F4DD98', { anchor: 'middle' }); }
+  out += `<rect x="46" y="46" width="${f1(lw)}" height="26" rx="13" fill="${SOMBRE}" fill-opacity="0.55" stroke="${OR}" stroke-opacity="0.7"/>`;
+  out += atout ? `<g transform="translate(53 50) scale(0.75)">${iconeAtout(cat, OR, SOMBRE)}</g>` : badge(theme, 51, 49, 20);
+  out += T(78, 63.5, lab, lf, OR);
+  if (!atout && card.ps) { const f = fnt('F', 700, 18); const w = width('PS ' + card.ps, f) + 24; out += `<rect x="${f1(458 - w)}" y="46" width="${f1(w)}" height="26" rx="13" fill="${SOMBRE}" fill-opacity="0.55" stroke="${OR}" stroke-opacity="0.7"/>` + T(458 - w / 2, 65, 'PS ' + card.ps, f, OR, { anchor: 'middle' }); }
   out += `<defs><linearGradient id="${p}orT" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF6D2"/><stop offset="0.55" stop-color="#F2D07A"/><stop offset="1" stop-color="#C9A24C"/></linearGradient></defs>`;
-  const nf = fitLine(card.nom || '', fnt('F', 700, 44), 44, 22, 392);
+  const nf = fitLine(card.nom || '', fnt('F', 700, isCit ? 44 : 38), isCit ? 44 : 38, 20, 392);
   if (!nf.ok) warn.push('nom');
   const ny = base - 62;
   out += T(252, ny + 3, card.nom || '', nf.f, 'rgba(0,0,0,0.55)', { anchor: 'middle' }) + T(252, ny, card.nom || '', nf.f, `url(#${p}orT)`, { anchor: 'middle' });
-  const sous = isCit ? [card.citation && card.citation.auteur ? '— ' + card.citation.auteur : '', card.infos || ''].filter(Boolean).join(' · ') : card.infos;
-  if (sous) out += T(252, ny + 26, sous, fitLine(sous, fnt('N', 700, 13.5, true), 13.5, 10, 390).f, 'rgba(255,246,220,0.9)', { anchor: 'middle' });
-  out += `<path d="M150 ${f1(base - 20)}H232M272 ${f1(base - 20)}H354" stroke="#F4DD98" stroke-opacity="0.8" stroke-width="1.5"/><path d="M252 ${f1(base - 26)}l6 6-6 6-6-6z" fill="#F4DD98"/>`;
-  out += TL(252, base + hf.f.size * 0.4, hf.lines, hf.f, '#FFFFFF', 1.3, { anchor: 'middle' });
-  if (cx) out += TL(252, base + hp + 12 + cx.f.size * 0.4, cx.lines, cx.f, 'rgba(255,246,220,0.85)', 1.3, { anchor: 'middle' });
-  if (rgS) out += rgS.svg(regleTop);
+  const sous = isCit ? [card.citation && card.citation.auteur ? '— ' + card.citation.auteur : '', card.infos || ''].filter(Boolean).join(' · ') : atout ? (card.infos || '') : sousMoment(card, ctx);
+  if (sous) out += T(252, ny + 26, sous, fitLine(sous, fnt('N', 700, 13.5, true), 13.5, 10, 390).f, CREME, { anchor: 'middle' });
+  out += `<path d="M150 ${f1(base - 20)}H232M272 ${f1(base - 20)}H354" stroke="${OR}" stroke-opacity="0.8" stroke-width="1.5"/><path d="M252 ${f1(base - 26)}l6 6-6 6-6-6z" fill="${OR}"/>`;
+  if (hf) out += TL(252, base + hf.f.size * (isCit ? 0.4 : 0.9), hf.lines, hf.f, '#FFFFFF', 1.3, { anchor: 'middle' });
+  out += bas;
   out += pied(card, ctx, 56, 392, 656, null, '#FFF6DC', { marque: 'rgba(255,246,220,0.85)' });
   return { svg: out, warn, fen: PLEINE };
 }
@@ -1091,22 +1143,35 @@ function rendreSecrete(card, ctx, p) {
   for (let i = 0; i < 6; i++) { const side = i % 2, x = side ? 452 + rnd() * 18 : 34 + rnd() * 18, y = 150 + rnd() * 260; out += etoile4(x, y, 2.5 + rnd() * 3.5, '#FFFFFF', 0.85); }
   const ink = '#2B2440';
   out += panneauVerre(p, 36, 34, 432, 54, 27, card.image, theme, 0.62, '#FFFFFF');
-  const nf = fitLine(card.nom || '', fnt('F', 700, 28), 28, 17, atout ? 270 : 280);
+  const psf = fnt('F', 700, 26), psw = atout ? 0 : width(card.ps || '', psf);
+  const plS = atout ? null : plaqueStade(libStade(card), 52, 50);
+  if (plS) out += plS.svg;
+  const nx = plS ? 52 + plS.w + 8 : 56, nDroite = atout ? 452 - width(C.label, fnt('N', 900, 11.5, false, 1.2)) - 34 : 414 - psw - (card.ps ? 30 : 6);
+  const nf = fitLine(card.nom || '', fnt('F', 700, 28), 28, 13, nDroite - nx);
   if (!nf.ok) warn.push('nom');
-  out += T(56, 70, card.nom || '', nf.f, ink) + `<path d="M56 78H${f1(56 + Math.min(280, width(card.nom || '', nf.f)))}" stroke="url(#${p}arcx)" stroke-width="3" stroke-linecap="round"/>`;
+  out += T(nx, 70, card.nom || '', nf.f, ink);
+  // bandeau d'infos (et « Évolue de … ») sous l'en-tête, dans une petite pastille de verre
+  const sousS = isCit ? '' : atout ? (card.infos || '') : sousMoment(card, ctx);
+  if (sousS) {
+    const sf = fitLine(sousS, fnt('N', 700, 12.5, true), 12.5, 9.5, 400).f, sw = Math.min(432, width(sousS, sf) + 28);
+    out += panneauVerre(p, 36, 94, sw, 24, 12, card.image, atout ? { c: C.c } : theme, 0.62, '#FFFFFF') + T(50, 110.5, sousS, sf, ink);
+  }
   if (!atout) {
-    const psf = fnt('F', 700, 26), psw = width(card.ps || '', psf);
     out += badge(theme, 420, 42, 38) + T(414, 70, card.ps || '', psf, '#9A3B2E', { anchor: 'end' });
     if (card.ps) out += T(414 - psw - 4, 69, 'PS', fnt('N', 900, 11, false, 0.5), '#9A3B2E', { anchor: 'end' });
   } else out += `<g transform="translate(${f1(452 - width(C.label, fnt('N', 900, 11.5, false, 1.2)) - 22)} 52) scale(0.65)">${iconeAtout(cat, C.c, '#FFFFFF')}</g>` + T(452, 66, C.label, fnt('N', 900, 11.5, false, 1.2), C.c, { anchor: 'end' });
   let top;
   if (!atout) {
+    const pp = petitePhraseSur(card, 50, 404, rgba(ink, 0.82));
+    if (!pp.ok) warn.push('petitePhrase');
+    const statsY = 600 - pp.h;
     const z0 = zoneCapacites(card, theme, ink, 50, 404, 0, 260, rgba(ink, 0.25));
     if (!z0.ok) warn.push('capacites');
-    top = 600 - z0.h - 16;
+    top = statsY - z0.h - 16;
     out += panneauVerre(p, 36, top, 432, 648 - top, 14, card.image, theme, 0.66, '#FFFFFF');
     out += zoneCapacites(card, theme, ink, 50, 404, top + 12, 260, rgba(ink, 0.25)).svg;
-    out += stats(card, theme, ink, 50, 404, 600, rgba(ink, 0.25), true);
+    out += stats(card, theme, ink, 50, 404, statsY, rgba(ink, 0.25), true);
+    out += pp.svg(statsY + 46);
   } else if (isCit) {
     const rg = regleSur(card, C, C.fonce, C.clair, 0.88);
     if (!rg.ok) warn.push('regle');
@@ -1125,11 +1190,16 @@ function rendreSecrete(card, ctx, p) {
     }
     out += rg.svg(regleTop);
   } else {
-    const tb = texteAtoutSur(card, null, ink, 240, 400);
+    const rg = regleSur(card, C, C.fonce, C.clair, 0.88);
+    if (!rg.ok) warn.push('regle');
+    const regleTop = 642 - rg.h, pill = cat === 'personnage' ? 28 : 0;
+    const tb = texteAtoutSur(card, null, ink, 220, 400);
     if (!tb.ok) warn.push('effet');
-    top = 640 - tb.h - 30;
+    top = regleTop - 12 - tb.h - 16 - pill;
     out += panneauVerre(p, 36, top, 432, 648 - top, 14, card.image, { c: C.c }, 0.66, '#FFFFFF');
-    out += texteAtoutSur(card, top + 16, ink, 240, 400).svg.replace(/x="47"/g, 'x="52"');
+    if (pill) out += pilule(52, top + 12, 'APPARITIONS : ' + (card.apparitions || 1), C.c, '#FFFFFF', 0.95);
+    out += texteAtoutSur(card, top + 16 + pill, ink, 220, 400).svg.replace(/x="47"/g, 'x="52"');
+    out += rg.svg(regleTop);
   }
   out += `<rect x="36" y="656" width="432" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.72"/>`;
   out += pied(card, ctx, 50, 404, 671.5, null, ink, { marque: ink });
@@ -1157,33 +1227,58 @@ function rendrePanorama(card, ctx, p) {
   let out = M ? bordureMetal(M, p) : card.rarete === 'secrete' ? bordurePrisme(p) : bordureRarete(card, p);
   out += atout ? fondAtout(C, false, p, photo) : fondInterieur(theme, false, p, photo);
   if (M && M.arc) out += arcOverlay(p);
-  out += voile(p, 'vh', 22, 330, '#0E0B1E', 0.72, 0);
-  out += voile(p, 'vb', 600, 682, '#0E0B1E', 0, 0.6);
-  out += pilule(42, 36, `PANORAMA ${i + 1}/${n}`, '#0E0B1E', '#F4DD98', 0.6);
+  // Tout le texte en haut (la photo reste libre en bas, d'une carte à l'autre) ; il se construit de haut en bas.
+  let txt = '', y = 0;
+  txt += pilule(42, 36, `PANORAMA ${i + 1}/${n}`, '#0E0B1E', '#F4DD98', 0.6);
+  if (!atout) { const lw = width(`PANORAMA ${i + 1}/${n}`, fnt('N', 900, 11, false, 0.9)) + 20; txt += pilule(42 + lw + 6, 36, libStade(card), '#FFFFFF', '#5E4A2C', 0.9); }
   const nf = fitLine(card.nom || '', fnt('F', 600, 30), 30, 18, 420);
   if (!nf.ok) warn.push('nom');
-  out += TS(42, 92, card.nom || '', nf.f, '#FFFFFF');
-  if (atout) out += `<rect x="${f1(466 - 104)}" y="36" width="104" height="21" rx="10.5" fill="#FFFFFF" fill-opacity="0.9"/>` + T(466 - 52, 50.6, C.label, fnt('N', 900, 11, false, 1.1), C.c, { anchor: 'middle' });
+  txt += TS(42, 92, card.nom || '', nf.f, '#FFFFFF');
+  if (atout) txt += `<rect x="${f1(466 - 104)}" y="36" width="104" height="21" rx="10.5" fill="#FFFFFF" fill-opacity="0.9"/>` + T(466 - 52, 50.6, C.label, fnt('N', 900, 11, false, 1.1), C.c, { anchor: 'middle' });
   else {
-    out += badge(theme, 422, 30, 40);
-    if (card.ps) out += TS(414, 60, card.ps, fnt('F', 700, 22), '#FFE7A8', { anchor: 'end' });
+    txt += badge(theme, 422, 30, 40);
+    if (card.ps) txt += TS(414, 60, card.ps, fnt('F', 700, 22), '#FFE7A8', { anchor: 'end' });
   }
+  y = 100;
+  const sous = isCit ? '' : atout ? (card.infos || '') : sousMoment(card, ctx);
+  if (sous) { txt += TS(42, y + 13, sous, fitLine(sous, fnt('N', 700, 13, true), 13, 9.5, 420).f, 'rgba(255,255,255,0.9)'); y += 22; }
+  y += 10;
+  const div = 'rgba(255,255,255,.35)';
   if (isCit) {
     const cit = card.citation || {};
-    const qf = fitBlock(cit.phrase || '', fnt('F', 600, 30), 30, 18, 400, 4, 1.18);
+    const qf = fitBlock(cit.phrase || '', fnt('F', 600, 28), 28, 16, 400, 4, 1.18);
     if (!qf.ok) warn.push('phrase');
-    out += TL(252, 150 + qf.f.size * 0.9, qf.lines, qf.f, '#FFFFFF', 1.18, { anchor: 'middle' });
-    if (cit.auteur) out += T(252, 162 + qf.lines.length * qf.f.size * 1.18 + 8, '— ' + cit.auteur, fnt('N', 800, 14, true), '#F4DD98', { anchor: 'middle' });
+    txt += TL(252, y + qf.f.size * 0.9, qf.lines, qf.f, '#FFFFFF', 1.18, { anchor: 'middle' });
+    y += qf.lines.length * qf.f.size * 1.18 + 6;
+    const aut = [cit.auteur ? '— ' + cit.auteur : '', card.infos || ''].filter(Boolean).join(' · ');
+    if (aut) { txt += T(252, y + 16, aut, fitLine(aut, fnt('N', 800, 14, true), 14, 10, 400).f, '#F4DD98', { anchor: 'middle' }); y += 24; }
+    if (cit.contexte) {
+      const cx = fitBlock(cit.contexte, fnt('N', 600, 13, true), 13, 10.5, 400, 3, 1.3);
+      if (!cx.ok) warn.push('contexte');
+      txt += TL(252, y + 4 + cx.f.size, cx.lines, cx.f, 'rgba(255,255,255,0.88)', 1.3, { anchor: 'middle' });
+      y += cx.lines.length * cx.f.size * 1.3 + 10;
+    }
   } else if (!atout) {
     const themeL = Object.assign({}, theme, { k: tint(theme.c, 0.6), talent: '#FFB8A8' });
-    const z = zoneCapacites(card, themeL, '#FFFFFF', 42, 420, 118, 220, 'rgba(255,255,255,.35)');
+    const z = zoneCapacites(card, themeL, '#FFFFFF', 42, 420, y, 220, div);
     if (!z.ok) warn.push('capacites');
-    out += z.svg;
+    txt += z.svg; y += z.h + 8;
+    txt += stats(card, themeL, '#FFFFFF', 42, 420, y, div, true); y += 46;
+    const pp = petitePhraseSur(card, 42, 420, 'rgba(255,255,255,0.86)');
+    if (!pp.ok) warn.push('petitePhrase');
+    txt += pp.svg(y); y += pp.h;
   } else {
-    const tb = texteAtoutSur(card, 122, '#FFFFFF', 220);
+    if (cat === 'personnage') { txt += pilule(47, y, 'APPARITIONS : ' + (card.apparitions || 1), '#FFFFFF', C.fonce, 0.92); y += 30; }
+    const tb = texteAtoutSur(card, y, '#FFFFFF', 220);
     if (!tb.ok) warn.push('effet');
-    out += tb.svg;
+    txt += tb.svg; y += tb.h + 10;
   }
+  if (atout) { const rg = regleSur(card, C, '#0E0B1E', C.clair, 0.62); if (!rg.ok) warn.push('regle'); txt += rg.svg(y); y += rg.h; }
+  // voile : soutenu jusqu'au bas du texte, puis fondu vers la photo
+  const yv = Math.min(640, y + 90), k = f1(Math.max(0.05, Math.min(0.95, (y - 22) / (yv - 22))));
+  out += `<defs><linearGradient id="${p}vh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E0B1E" stop-opacity="0.74"/><stop offset="${k}" stop-color="#0E0B1E" stop-opacity="0.6"/><stop offset="1" stop-color="#0E0B1E" stop-opacity="0"/></linearGradient></defs><rect x="22" y="22" width="460" height="${f1(yv - 22)}" fill="url(#${p}vh)" clip-path="url(#${p}int)"/>`;
+  out += voile(p, 'vb', 600, 682, '#0E0B1E', 0, 0.6);
+  out += txt;
   out += pied(card, ctx, 42, 420, 671.5, null, '#FFFFFF', { marque: 'rgba(255,255,255,0.85)' });
   return { svg: out, warn, fen: PLEINE };
 }
