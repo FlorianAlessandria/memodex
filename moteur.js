@@ -926,7 +926,7 @@ function regleSur(card, C, fonce, clair, alpha) {
   return { h, ok: rr.ok, svg: top => `<rect x="37" y="${f1(top)}" width="430" height="${f1(h)}" rx="7" fill="${fonce}" fill-opacity="${alpha}"/>` + T(49, top + 14, tt, fnt('N', 900, 10, false, 1.05), clair) + TL(49, top + 20 + rr.f.size, rr.lines, rr.f, '#FFFFFF', 1.22) };
 }
 // Une citation posée sur la photo (ou sur la couleur de la catégorie)
-function citationSur(card, C, p, top, bas, ink, accent) {
+function citationSur(card, C, p, top, bas, ink, accent, centre) {
   const cit = card.citation || {};
   let s = '';
   const qf = fitBlock(cit.phrase || '', fnt('F', 600, 34), 34, 18, 400, 6, 1.18);
@@ -934,15 +934,16 @@ function citationSur(card, C, p, top, bas, ink, accent) {
   const auteur = cit.auteur ? '— ' + cit.auteur : '';
   const ctx = cit.contexte ? fitBlock(cit.contexte, fnt('N', 600, 14, true), 14, 11, 400, 3, 1.3) : null;
   const total = th + (auteur ? 30 : 0) + (ctx ? ctx.lines.length * ctx.f.size * 1.3 + 14 : 0);
-  let y = Math.max(top, bas - total);
+  const debut = centre ? Math.max(top, top + (bas - top - total) / 2) : Math.max(top, bas - total);
+  let y = debut;
   s += TL(252, y + qf.f.size * 0.9, qf.lines, qf.f, ink, 1.18, { anchor: 'middle' });
   y += th;
   if (auteur) { const f = fitLine(auteur, fnt('N', 800, 15, true), 15, 11, 400).f; s += T(252, y + 22, auteur, f, accent, { anchor: 'middle' }); y += 30; }
   if (ctx) s += TL(252, y + 10 + ctx.f.size, ctx.lines, ctx.f, ink, 1.3, { anchor: 'middle' });
-  return { svg: s, ok: qf.ok, debut: Math.max(top, bas - total) };
+  return { svg: s, ok: qf.ok, debut, fin: debut + total };
 }
 const fondCitation = (C, p) => `<defs><linearGradient id="${p}fc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${C.c}"/><stop offset="1" stop-color="${C.fonce}"/></linearGradient></defs><rect x="22" y="22" width="460" height="660" fill="url(#${p}fc)"/>` +
-  T(60, 260, '«', fnt('F', 700, 220), '#FFFFFF', { opacity: 0.12 });
+  T(60, 260, '«', fnt('F', 700, 220), '#FFFFFF', { opacity: 0.12 }) + T(444, 610, '»', fnt('F', 700, 220), '#FFFFFF', { opacity: 0.12, anchor: 'end' });
 
 // ================= Illustration (★) et Gravure (★★★) : la photo couvre toute la carte =================
 function rendreIllustration(card, ctx, p, metal) {
@@ -996,9 +997,9 @@ function rendreIllustration(card, ctx, p, metal) {
     if (!rg.ok) warn.push('regle');
     const regleTop = 652 - rg.h;
     if (isCit) {
-      const c0 = citationSur(card, C, p, 150, regleTop - 18, txt, M ? M.accent : '#FFE7A8');
-      out += voileBas(p, 'vb', c0.debut - 10, dark, 0.86);
-      out += citationSur(card, C, p, 150, regleTop - 18, txt, M ? M.accent : '#FFE7A8').svg;
+      const c0 = citationSur(card, C, p, 150, regleTop - 18, txt, M ? M.accent : '#FFE7A8', !aImage);
+      if (aImage) out += voileBas(p, 'vb', c0.debut - 10, dark, 0.86);
+      out += c0.svg;
       if (!c0.ok) warn.push('phrase');
     } else {
       const pill = cat === 'personnage' ? 28 : 0;
@@ -1030,8 +1031,8 @@ function rendreSpeciale(card, ctx, p) {
   const hf = fitBlock(histoire, isCit ? fnt('F', 600, 26) : fnt('N', 600, 18, true), isCit ? 26 : 18, 13, 380, isCit ? 5 : 4, 1.3);
   if (!hf.ok) warn.push(isCit ? 'phrase' : 'histoire');
   const hh = hf.lines.length * hf.f.size * 1.3;
-  const base = 626 - hh;
-  out += voileBas(p, 'vb', base - 100, '#100A06', 0.93);
+  const base = isCit && !aImage ? Math.min(626 - hh, 370 - (hh - 102) / 2) : 626 - hh;
+  out += voileBas(p, 'vb', aImage || !isCit ? base - 100 : 560, '#100A06', 0.93);
   out += filetInterieur('#F4DD98', 0.9);
   const lab = atout ? C.label : `MOMENT · ${theme.nom.toLocaleUpperCase('fr-FR')}`;
   const lf = fnt('N', 900, 11, false, 1.2), lw = width(lab, lf) + 44;
@@ -1099,9 +1100,10 @@ function rendreSecrete(card, ctx, p) {
     out += zoneCapacites(card, theme, ink, 50, 404, top + 12, 260, rgba(ink, 0.25)).svg;
     out += stats(card, theme, ink, 50, 404, 600, rgba(ink, 0.25), true);
   } else if (isCit) {
-    const c0 = citationSur(card, C, p, 120, 630, ink, C.fonce);
+    const c0 = citationSur(card, C, p, 120, 630, ink, C.fonce, !aImage);
     top = c0.debut - 18;
-    out += panneauVerre(p, 36, top, 432, 648 - top, 14, card.image, { c: C.c }, 0.7, '#FFFFFF') + citationSur(card, C, p, 120, 630, ink, C.fonce).svg;
+    const basP = aImage ? 648 : Math.min(648, c0.fin + 24);
+    out += panneauVerre(p, 36, top, 432, basP - top, 14, card.image, { c: C.c }, 0.7, '#FFFFFF') + c0.svg;
   } else {
     const tb = texteAtoutSur(card, null, ink, 240, 400);
     if (!tb.ok) warn.push('effet');
