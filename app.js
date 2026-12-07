@@ -358,29 +358,68 @@ const ETOILES_SVG = (() => {
   return `<svg class="c3-etoiles" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
   function f2(n) { return Math.round(n * 10) / 10; }
 })();
-function couchesFx(r) {
-  if (!r) return '<div class="c3-fx c3-cadre c3-cc"><div class="c3-carton"></div></div>';   // carte simple : un léger reflet de carton
-  let h = '<div class="c3-fx c3-cadre c3-cf"><div class="c3-foil"></div></div>';   // le reflet
-  if (['holo', 'full-art', 'secrete'].includes(r)) h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';   // la nappe, en sens contraire
-  if (r === 'secrete') h += '<div class="c3-fx c3-cadre c3-cg"><div class="c3-glint"></div></div>' + ETOILES_SVG;   // l'éclair et les étoiles
+// Les calques d'une carte : le reflet ; la nappe, en sens contraire (holo, full art, secrète) ; la
+// texture, que le reflet révèle en passant (holo : glace brisée, full art : gravure, secrète :
+// facettes de prisme, carte promo : étoiles) ; l'éclair et les étoiles (secrète).
+const promoFx = c => !!(c && c.promo && c.categorie !== 'theme');
+function couchesFx(r, promo) {
+  const tex = promo || ['holo', 'full-art', 'secrete'].includes(r) ? '<div class="c3-fx c3-cadre c3-ct"><i><b></b></i></div>' : '';
+  if (!r) return '<div class="c3-fx c3-cadre c3-cc"><div class="c3-carton"></div></div>' + tex;   // carte simple : un léger reflet de carton
+  let h = '<div class="c3-fx c3-cadre c3-cf"><div class="c3-foil"></div></div>';
+  if (['holo', 'full-art', 'secrete'].includes(r)) h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';
+  h += tex;
+  if (r === 'secrete') h += '<div class="c3-fx c3-cadre c3-cg"><div class="c3-glint"></div></div>' + ETOILES_SVG;
   return h;
 }
 // Une carte vivante. svg peut être vide : il sera mis plus tard dans .c3-svg.
 function htmlCarte(c, svg, o) {
   o = o || {};
-  const r = o.r != null ? o.r : rareteFx(c);
-  return `<div class="c3${o.vivant ? ' vivant' : ''}${o.cls ? ' ' + o.cls : ''}" data-r="${r}" data-fen="${fenDe(c)}"${c ? ` data-id="${esc(c.id)}"` : ''}${o.attrs || ''}><div class="c3-in"><div class="c3-svg">${svg || ''}</div>${couchesFx(r)}</div></div>`;
+  const r = o.r != null ? o.r : rareteFx(c), pr = promoFx(c);
+  return `<div class="c3${o.vivant ? ' vivant' : ''}${o.cls ? ' ' + o.cls : ''}" data-r="${r}"${pr ? ' data-promo="1"' : ''} data-fen="${fenDe(c)}"${c ? ` data-id="${esc(c.id)}"` : ''}${o.attrs || ''}><div class="c3-in"><div class="c3-svg">${svg || ''}</div>${couchesFx(r, pr)}</div></div>`;
 }
-// Change la rareté affichée d'une carte vivante (atelier).
+// Change la rareté (et la mention promo) affichées d'une carte vivante (atelier).
 function majFx(el, r, c) {
   if (c !== undefined) el.dataset.fen = fenDe(c);
+  const pr = promoFx(c), cle = r + (pr ? '+promo' : '');
   const inn = el.querySelector('.c3-in');
-  if (el.dataset.r === r && inn.querySelector(':scope>.c3-fx')) return;
-  el.dataset.r = r;
+  if (el._fx === cle && inn.querySelector(':scope>.c3-fx')) return;
+  el._fx = cle; el.dataset.r = r;
+  if (pr) el.dataset.promo = '1'; else delete el.dataset.promo;
   inn.querySelectorAll(':scope>.c3-fx,:scope>.c3-etoiles').forEach(x => x.remove());
-  inn.insertAdjacentHTML('beforeend', couchesFx(r));
+  inn.insertAdjacentHTML('beforeend', couchesFx(r, pr));
   el._couches = null;
 }
+// Les textures : de petites tuiles dessinées une fois ; elles suivent la taille de la carte.
+(() => {
+  let g = 7;
+  const alea = () => { g = (g * 16807) % 2147483647; return g / 2147483647; };
+  const a = v => Math.round(v * 100) / 100;
+  const tuile = (w, h, b) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`)}")`;
+  // holo : glace brisée, des éclats de verre qui accrochent la lumière (grille déformée, qui se répète sans raccord)
+  const n = 5, S = 24, J = {};
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) J[i + ',' + j] = [(alea() - 0.5) * S * 0.7, (alea() - 0.5) * S * 0.7, alea(), alea()];
+  const P = (i, j) => { const k = J[((i % n) + n) % n + ',' + ((j % n) + n) % n]; return [i * S + k[0], j * S + k[1]]; };
+  let glace = '';
+  for (let i = -1; i <= n; i++) for (let j = -1; j <= n; j++) {
+    const k = J[((i % n) + n) % n + ',' + ((j % n) + n) % n], p = P(i, j), q = P(i + 1, j), r = P(i, j + 1), t = P(i + 1, j + 1);
+    const tri = (u, v, w, o) => `<path d="M${a(u[0])} ${a(u[1])}L${a(v[0])} ${a(v[1])}L${a(w[0])} ${a(w[1])}Z" fill="#fff" fill-opacity="${a(o)}"/>`;
+    glace += tri(p, q, t, 0.05 + k[2] * 0.45) + tri(p, t, r, 0.05 + k[3] * 0.45);
+  }
+  glace = `<g stroke="#fff" stroke-opacity=".7" stroke-width=".6" stroke-linejoin="round">${glace}</g>`;
+  // full art : une guilloche, des vagues fines et décalées, comme la gravure d'un billet
+  let grav = '<g fill="none" stroke="#fff" stroke-width=".5" stroke-opacity=".95">';
+  for (let k = 0; k < 5; k++) { const y = a(2.3 + k * 4.6); grav += `<path d="M0 ${y}C5.75 ${a(y - 2.6)} 5.75 ${a(y + 2.6)} 11.5 ${y}S17.25 ${a(y - 2.6)} 23 ${y}S28.75 ${a(y + 2.6)} 34.5 ${y}S40.25 ${a(y - 2.6)} 46 ${y}"/>`; }
+  grav += '</g>';
+  // secrète : des facettes de prisme taillées en losange
+  const fac = '<path d="M12 0L24 12L12 12Z" fill="#fff" fill-opacity=".38"/><path d="M0 12L12 12L12 24Z" fill="#fff" fill-opacity=".22"/><path d="M12 0L24 12L12 24L0 12Z" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".4"/>';
+  // promo : un semis d'étoiles
+  const etoile = (x, y, R, o) => { let d = ''; for (let i = 0; i < 10; i++) { const an = Math.PI * i / 5 - Math.PI / 2, rr = i % 2 ? R * 0.42 : R; d += (i ? 'L' : 'M') + a(x + Math.cos(an) * rr) + ' ' + a(y + Math.sin(an) * rr); } return `<path d="${d}Z" fill="#fff" fill-opacity="${o}"/>`; };
+  const promo = etoile(14, 15, 7, 0.95) + etoile(44, 40, 5, 0.8) + etoile(40, 10, 3, 0.7) + etoile(12, 46, 3.4, 0.75) + etoile(30, 28, 2, 0.6) + etoile(54, 54, 2.4, 0.6);
+  const st = document.createElement('style');
+  st.textContent = `.c3[data-r=holo] .c3-ct b{background-image:${tuile(n * S, n * S, glace)}}.c3[data-r=full-art] .c3-ct b{background-image:${tuile(46, 23, grav)}}` +
+    `.c3[data-r=secrete] .c3-ct b{background-image:${tuile(24, 24, fac)}}.c3[data-promo] .c3-ct b{background-image:${tuile(60, 60, promo)}}`;
+  document.head.appendChild(st);
+})();
 const borne = v => Math.min(1, Math.max(0, v));
 function incliner(el, x, y, force) {
   if (!el) return;
@@ -406,7 +445,7 @@ const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); i
 // s'avive d'autant plus que la carte penche ; tenue droite, il revient à son éclat de repos.
 // (% du calque agrandi ; toujours une marge, pour que son bord n'entre jamais dans la carte)
 const BALAYAGE = { 'peu-commune': 24, rare: 24, holo: 24, 'full-art': 24, secrete: 24, '': 18 };
-const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton')], nappe: [...el.querySelectorAll('.c3-pail')], fx: [...el.querySelectorAll('.c3-fx')] });
+const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton,.c3-ct>i')], nappe: [...el.querySelectorAll('.c3-pail')], tuile: [...el.querySelectorAll('.c3-ct b')], fx: [...el.querySelectorAll('.c3-fx')] });
 // gyro : la lumière glisse du côté où l'on penche le téléphone (au doigt, comme à la souris, à l'opposé)
 function inclinerVite(el, x, y, force, gyro) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;
@@ -414,9 +453,15 @@ function inclinerVite(el, x, y, force, gyro) {
   if (!el.classList.contains('gyro')) { el.classList.add('gyro', 'actif'); el._couches = null; }
   inn.style.transform = `rotateY(${((x - 0.5) * force).toFixed(2)}deg) rotateX(${((0.5 - y) * force * 0.85).toFixed(2)}deg) scale(var(--sc,1))`;
   const a = BALAYAGE[el.dataset.r || ''] || 20, c = couchesDe(el);
-  const k = gyro ? -1 : 1, dx = (0.5 - x) * 2 * a * k, dy = (0.5 - y) * 2 * a * k;
+  // au doigt (comme à la souris) la lumière part à l'opposé ; au gyroscope, elle glisse du côté où l'on
+  // penche, et pencher d'avant en arrière la fait glisser autant que de gauche à droite (le reflet est
+  // une bande presque verticale : on la fait avancer en travers, sinon elle semblerait ne pas bouger)
+  let dx, dy;
+  if (gyro) { const u = Math.max(-0.5, Math.min(0.5, (x - 0.5) + (y - 0.5))); dx = dy = u * 2 * a; }
+  else { dx = (0.5 - x) * 2 * a; dy = (0.5 - y) * 2 * a; }
   for (const f of c.lum) f.style.translate = `${dx.toFixed(2)}% ${dy.toFixed(2)}%`;
   for (const f of c.nappe) f.style.translate = `${(-dx * 0.6).toFixed(2)}% ${(-dy * 0.6).toFixed(2)}%`;
+  for (const f of c.tuile) f.style.translate = `${(-dx * 2.5).toFixed(2)}% ${(-dy * 2.5).toFixed(2)}%`;   // la tuile reste en place sur la carte
   // l'intensité est posée sur les calques seuls (pas sur la carte : rien d'autre à recalculer)
   el._o = Math.min(1, Math.hypot(x - 0.5, y - 0.5) * 3.2).toFixed(3);
   for (const f of c.fx) f.style.setProperty('--o', el._o);
@@ -425,7 +470,7 @@ function lacherVite(el) {
   if (!el || !el.classList.contains('gyro')) return;
   const inn = el.querySelector('.c3-in'); if (inn) inn.style.transform = '';
   const c = couchesDe(el);
-  for (const f of c.lum.concat(c.nappe)) f.style.translate = '';
+  for (const f of c.lum.concat(c.nappe, c.tuile)) f.style.translate = '';
   // le reflet s'éteint en douceur : la carte reprend son intensité du moment, puis la laisse retomber
   el.style.transition = 'none'; el.style.setProperty('--o', el._o || 0); getComputedStyle(el).getPropertyValue('--o'); el.style.transition = '';
   for (const f of c.fx) f.style.removeProperty('--o');
@@ -492,12 +537,19 @@ const Gyro = (() => {
     else if (!cible) majGroupe(t);
     if (!cible && !groupe.length) { if (++vide > 150) arreter(); return; }
     vide = 0;
-    const b = e.beta, g = e.gamma;
-    // au premier relevé, ou après un saut (téléphone presque vertical), on repart de là ;
-    // ensuite, le « tout droit » suit très doucement la façon de tenir le téléphone
-    if (!base || Math.abs(g - base.g) > 70 || Math.abs(b - base.b) > 70) base = { b, g };
-    base.b += (b - base.b) * 0.002; base.g += (g - base.g) * 0.002;
-    voulu = { x: 0.5 + borneG((g - base.g) / 40), y: 0.5 + borneG((b - base.b) / 40) };
+    // L'inclinaison vient de la direction de la pesanteur vue par le téléphone : elle reste juste et
+    // continue quelle que soit la façon de le tenir (à plat, penché, presque droit), sans les sauts
+    // des angles bruts près de la verticale. On en tire deux angles : de gauche à droite (roulis) et
+    // d'avant en arrière (tangage).
+    const B = e.beta * Math.PI / 180, G = e.gamma * Math.PI / 180;
+    const gx = Math.cos(B) * Math.sin(G), gy = -Math.sin(B), gz = -Math.cos(B) * Math.cos(G);
+    const roulis = Math.asin(Math.max(-1, Math.min(1, gx))) * 180 / Math.PI;
+    const tangage = Math.atan2(-gz, -gy) * 180 / Math.PI;
+    // au premier relevé, on part de là ; ensuite, le « tout droit » suit très lentement la façon de tenir le téléphone
+    if (!base) base = { r: roulis, t: tangage };
+    let dt = tangage - base.t; if (dt > 180) dt -= 360; if (dt < -180) dt += 360;
+    base.r += (roulis - base.r) * 0.002; base.t += dt * 0.002;
+    voulu = { x: 0.5 + borneG((roulis - base.r) / 35), y: 0.5 + borneG(-dt / 35) };
     if (!boucle) { prec = 0; boucle = requestAnimationFrame(animer); }
   }
   function animer(t) {
@@ -602,7 +654,7 @@ function rendreApercu() {
   const r = svgCarte(card || {}, { bleed: fp ? 24 : 0, arrondi: !fp, verso: vue === 'verso', p: 'ap' });
   fenCourante = r.fen;
   zone.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.vb}"${vue === 'recto' ? attrFen(r.fen) : ' data-photo=""'}>${r.svg}${fp ? '<rect x="0" y="0" width="504" height="704" rx="32" fill="none" stroke="#C0392B" stroke-width="1.5" stroke-dasharray="6 5"/>' : ''}</svg>`;
-  majFx(ap, vue === 'recto' ? rareteFx(card) : '', card);
+  majFx(ap, vue === 'recto' ? rareteFx(card) : '', vue === 'recto' ? card : null);   // au verso : ni rareté ni promo
   const ca = $('#caseAgrandir');
   if (ca && card) {
     const libre = r.place > 6 || !!card.imageAuto;
@@ -653,7 +705,7 @@ function rendreGrille() {
       const r = svgCarte(c, { bleed: 0, arrondi: true, p: 'g' + i + '_' });
       const c3 = b.querySelector('.c3');
       c3.querySelector('.c3-svg').innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.vb}"${attrFen(r.fen)}>${r.svg}</svg>`;
-      majFx(c3, rareteFx(c));
+      majFx(c3, rareteFx(c), c);
       b.dataset.warn = [...new Set(r.warn)].join(',');
       b.querySelector('.vnum').textContent = (num[c.id] || '') + (r.warn.length ? ' · texte trop long' : '');
       b.classList.toggle('alerte', r.warn.length > 0);
@@ -2466,7 +2518,7 @@ function ajouterCouche(n) {
   const r = rareteFx(c), el = document.createElement('div');
   el.className = 'o-carte'; el.dataset.n = n; el.dataset.r = r;
   el.style.setProperty('--i', Math.min(3, n - O.i));
-  el.innerHTML = `<div class="o-lueur"></div><div class="c3" data-r="${r}" data-fen="${fenDe(c)}"><div class="c3-in"><div class="o-flip"><div class="face dos"><div class="c3-svg">${svgVerso()}</div></div><div class="face recto"><div class="c3-svg"><div class="chargement"></div></div>${couchesFx(r)}</div></div></div></div>`;
+  el.innerHTML = `<div class="o-lueur"></div><div class="c3" data-r="${r}"${promoFx(c) ? ' data-promo="1"' : ''} data-fen="${fenDe(c)}"><div class="c3-in"><div class="o-flip"><div class="face dos"><div class="c3-svg">${svgVerso()}</div></div><div class="face recto"><div class="c3-svg"><div class="chargement"></div></div>${couchesFx(r, promoFx(c))}</div></div></div></div>`;
   t.appendChild(el);
   svgVignette(c).then(svg => { const f = el.querySelector('.recto .c3-svg'); if (f) f.innerHTML = svg; });
 }

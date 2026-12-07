@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="memodex-version" content="8ff7b15011">
+<meta name="memodex-version" content="1875a8f3f1">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#22305A">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -107,6 +107,20 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3[data-r=secrete] .c3-pail{background-image:linear-gradient(65deg,transparent 40%,rgba(185,140,255,.6) 45%,rgba(110,193,255,.6) 48%,rgba(255,255,255,.85) 50%,rgba(255,211,110,.6) 52%,rgba(255,122,182,.6) 55%,transparent 60%);background-size:200% 200%}
 .c3-cg{mix-blend-mode:screen;opacity:.7}
 .c3-glint{inset:-40%;background-image:linear-gradient(115deg,transparent 46%,rgba(255,255,255,.65) 49.5%,rgba(255,255,255,.9) 50%,rgba(255,255,255,.65) 50.5%,transparent 54%);background-size:100% 100%;transform:translate(-60%,-60%)}
+/* La texture (holo : glace brisée, full art : gravure, secrète : facettes, promo : étoiles) est imprimée
+   sur la carte ; on la devine à peine, et le reflet la révèle en passant : elle est vue à travers une
+   bande qui suit le reflet. Sa taille suit celle de la carte (unités cqw). */
+.c3-ct{container-type:inline-size}
+.c3-ct i{position:absolute;inset:-25%;display:block;-webkit-mask:linear-gradient(115deg,transparent 30%,#000 44%,#000 56%,transparent 70%) var(--mx) var(--my)/200% 200% no-repeat,linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.14));mask:linear-gradient(115deg,transparent 30%,#000 44%,#000 56%,transparent 70%) var(--mx) var(--my)/200% 200% no-repeat,linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.14))}
+.c3-ct b{position:absolute;inset:16.667%;display:block;background-repeat:repeat}
+.c3[data-r=holo] .c3-ct{mix-blend-mode:overlay;opacity:calc(.55 + var(--o) * .45)}
+.c3[data-r=holo] .c3-ct b{background-size:40cqw 40cqw}
+.c3[data-r=full-art] .c3-ct{mix-blend-mode:overlay;opacity:calc(.5 + var(--o) * .45)}
+.c3[data-r=full-art] .c3-ct b{background-size:15.333cqw 7.667cqw}
+.c3[data-r=secrete] .c3-ct{mix-blend-mode:overlay;opacity:calc(.32 + var(--o) * .45)}
+.c3[data-r=secrete] .c3-ct b{background-size:8cqw 8cqw}
+.c3[data-promo] .c3-ct{mix-blend-mode:overlay;opacity:calc(.6 + var(--o) * .4)}
+.c3[data-promo] .c3-ct b{background-size:20cqw 20cqw}
 /* Les cartes en vue (et l'aperçu de l'atelier) : à partir de la holo, la lumière dérive très lentement
    d'elle-même (gérée par la carte graphique) ; sur la secrète, un éclair traverse la carte de temps en
    temps. Quand on tient la carte, la dérive s'arrête là où elle en est. */
@@ -118,14 +132,16 @@ body[data-vue=atelier] #vAtelier{display:grid}
 @keyframes eclair{0%,62%{transform:translate(-60%,-60%)}86%,100%{transform:translate(60%,60%)}}
 /* Au téléphone (gyroscope ou doigt), la carte tourne et ses reflets glissent par de simples
    transformations, lissées à chaque image en JS : rien n'est redessiné pendant le mouvement. */
-.c3-foil,.c3-pail,.c3-carton{transition:translate .6s cubic-bezier(.2,.8,.2,1)}
+.c3-foil,.c3-pail,.c3-carton,.c3-ct i,.c3-ct b{transition:translate .6s cubic-bezier(.2,.8,.2,1)}
 .c3.gyro .c3-in{transition:none;will-change:transform}
-.c3.gyro .c3-foil,.c3.gyro .c3-pail,.c3.gyro .c3-carton{transition:none;will-change:transform}
+.c3.gyro .c3-foil,.c3.gyro .c3-pail,.c3.gyro .c3-carton,.c3.gyro .c3-ct i,.c3.gyro .c3-ct b{transition:none;will-change:transform}
 /* Les calques de lumière s'agrandissent (même dessin, même place au repos) : en glissant, ils
    balaient toute la carte, comme sous la souris. */
 .c3.gyro .c3-foil,.c3.gyro .c3-pail,.c3.gyro .c3-carton{inset:-75%;background-position:50% 50%}
 .c3.gyro .c3-foil,.c3.gyro .c3-pail{background-size:120% 120%}
 .c3.gyro .c3-carton{background-size:100% 100%}
+.c3.gyro .c3-ct i{inset:-75%;-webkit-mask-position:50% 50%,0 0;-webkit-mask-size:120% 120%,auto;mask-position:50% 50%,0 0;mask-size:120% 120%,auto}
+.c3.gyro .c3-ct b{inset:30%}
 /* étoiles qui scintillent (secrète) */
 .c3-etoiles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;display:block}
 .c3.vivant .c3-etoiles{will-change:transform}
@@ -773,9 +789,9 @@ dialog.nouv .nv-rangee svg{width:84px;border-radius:5px}
 .galerie-rar{width:100%;max-width:100%}
 dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 </style>
-<script src="polices.js?v=8ff7b15011"></script>
-<script src="donnees.js?v=8ff7b15011"></script>
-<script src="moteur.js?v=8ff7b15011"></script>
+<script src="polices.js?v=1875a8f3f1"></script>
+<script src="donnees.js?v=1875a8f3f1"></script>
+<script src="moteur.js?v=1875a8f3f1"></script>
 </head>
 <body data-vue="etagere">
 <div class="app">
@@ -983,8 +999,8 @@ dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 <div id="tourner" aria-hidden="true"><svg viewBox="0 0 64 64" width="64" height="64"><rect x="20" y="8" width="24" height="44" rx="5" fill="none" stroke="#E8C46A" stroke-width="3.5"/><circle cx="32" cy="46" r="2.2" fill="#E8C46A"/><path d="M50 22a20 20 0 0 1 4 12" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round"/><path d="M54.5 28l-.5 6.5-5.5-3.5" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Tourne ton téléphone</b><span>Mémodex s’utilise en portrait.</span></div>
 <div id="toast" hidden><span id="toastTxt"></span><button type="button" id="toastAction">Annuler</button></div>
 <div id="print-root"></div>
-<script src="config.js?v=8ff7b15011"></script>
-<script src="drive.js?v=8ff7b15011"></script>
-<script src="app.js?v=8ff7b15011"></script>
+<script src="config.js?v=1875a8f3f1"></script>
+<script src="drive.js?v=1875a8f3f1"></script>
+<script src="app.js?v=1875a8f3f1"></script>
 </body>
 </html>
