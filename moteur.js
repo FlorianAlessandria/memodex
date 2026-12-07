@@ -926,12 +926,12 @@ function regleSur(card, C, fonce, clair, alpha) {
   return { h, ok: rr.ok, svg: top => `<rect x="37" y="${f1(top)}" width="430" height="${f1(h)}" rx="7" fill="${fonce}" fill-opacity="${alpha}"/>` + T(49, top + 14, tt, fnt('N', 900, 10, false, 1.05), clair) + TL(49, top + 20 + rr.f.size, rr.lines, rr.f, '#FFFFFF', 1.22) };
 }
 // Une citation posée sur la photo (ou sur la couleur de la catégorie)
-function citationSur(card, C, p, top, bas, ink, accent, centre) {
+function citationSur(card, C, p, top, bas, ink, accent, centre, avecInfos) {
   const cit = card.citation || {};
   let s = '';
   const qf = fitBlock(cit.phrase || '', fnt('F', 600, 34), 34, 18, 400, 6, 1.18);
   const th = qf.lines.length * qf.f.size * 1.18;
-  const auteur = cit.auteur ? '— ' + cit.auteur : '';
+  const auteur = [cit.auteur ? '— ' + cit.auteur : '', avecInfos ? (card.infos || '') : ''].filter(Boolean).join(' · ');
   const ctx = cit.contexte ? fitBlock(cit.contexte, fnt('N', 600, 14, true), 14, 11, 400, 3, 1.3) : null;
   const total = th + (auteur ? 30 : 0) + (ctx ? ctx.lines.length * ctx.f.size * 1.3 + 14 : 0);
   const debut = centre ? Math.max(top, top + (bas - top - total) / 2) : Math.max(top, bas - total);
@@ -1030,8 +1030,14 @@ function rendreSpeciale(card, ctx, p) {
   const histoire = isCit ? ((card.citation && card.citation.phrase) || '') : (card.histoire || card.petitePhrase || card.effet1 || '');
   const hf = fitBlock(histoire, isCit ? fnt('F', 600, 26) : fnt('N', 600, 18, true), isCit ? 26 : 18, 13, 380, isCit ? 5 : 4, 1.3);
   if (!hf.ok) warn.push(isCit ? 'phrase' : 'histoire');
-  const hh = hf.lines.length * hf.f.size * 1.3;
-  const base = isCit && !aImage ? Math.min(626 - hh, 370 - (hh - 102) / 2) : 626 - hh;
+  // citation : contexte sous la phrase, règle en bas (comme sur les autres versions)
+  const rgS = isCit ? regleSur(card, C, '#100A06', '#F4DD98', 0.72) : null;
+  if (rgS && !rgS.ok) warn.push('regle');
+  const cx = isCit && card.citation && card.citation.contexte ? fitBlock(card.citation.contexte, fnt('N', 600, 13, true), 13, 10.5, 380, 3, 1.3) : null;
+  if (cx && !cx.ok) warn.push('contexte');
+  const hp = hf.lines.length * hf.f.size * 1.3, hh = hp + (cx ? cx.lines.length * cx.f.size * 1.3 + 12 : 0);
+  const regleTop = rgS ? 636 - rgS.h : 0, zoneBas = rgS ? regleTop - 22 : 626;
+  const base = isCit && !aImage ? Math.min(zoneBas - hh, (100 + zoneBas) / 2 - (hh - 102) / 2) : zoneBas - hh;
   out += voileBas(p, 'vb', aImage || !isCit ? base - 100 : 560, '#100A06', 0.93);
   out += filetInterieur('#F4DD98', 0.9);
   const lab = atout ? C.label : `MOMENT · ${theme.nom.toLocaleUpperCase('fr-FR')}`;
@@ -1045,10 +1051,12 @@ function rendreSpeciale(card, ctx, p) {
   if (!nf.ok) warn.push('nom');
   const ny = base - 62;
   out += T(252, ny + 3, card.nom || '', nf.f, 'rgba(0,0,0,0.55)', { anchor: 'middle' }) + T(252, ny, card.nom || '', nf.f, `url(#${p}orT)`, { anchor: 'middle' });
-  const sous = isCit ? (card.citation && card.citation.auteur ? '— ' + card.citation.auteur : card.infos) : card.infos;
+  const sous = isCit ? [card.citation && card.citation.auteur ? '— ' + card.citation.auteur : '', card.infos || ''].filter(Boolean).join(' · ') : card.infos;
   if (sous) out += T(252, ny + 26, sous, fitLine(sous, fnt('N', 700, 13.5, true), 13.5, 10, 390).f, 'rgba(255,246,220,0.9)', { anchor: 'middle' });
   out += `<path d="M150 ${f1(base - 20)}H232M272 ${f1(base - 20)}H354" stroke="#F4DD98" stroke-opacity="0.8" stroke-width="1.5"/><path d="M252 ${f1(base - 26)}l6 6-6 6-6-6z" fill="#F4DD98"/>`;
   out += TL(252, base + hf.f.size * 0.4, hf.lines, hf.f, '#FFFFFF', 1.3, { anchor: 'middle' });
+  if (cx) out += TL(252, base + hp + 12 + cx.f.size * 0.4, cx.lines, cx.f, 'rgba(255,246,220,0.85)', 1.3, { anchor: 'middle' });
+  if (rgS) out += rgS.svg(regleTop);
   out += pied(card, ctx, 56, 392, 656, null, '#FFF6DC', { marque: 'rgba(255,246,220,0.85)' });
   return { svg: out, warn, fen: PLEINE };
 }
@@ -1100,16 +1108,22 @@ function rendreSecrete(card, ctx, p) {
     out += zoneCapacites(card, theme, ink, 50, 404, top + 12, 260, rgba(ink, 0.25)).svg;
     out += stats(card, theme, ink, 50, 404, 600, rgba(ink, 0.25), true);
   } else if (isCit) {
+    const rg = regleSur(card, C, C.fonce, C.clair, 0.88);
+    if (!rg.ok) warn.push('regle');
+    const regleTop = 648 - rg.h;
     if (aImage) {
-      const c0 = citationSur(card, C, p, 120, 630, ink, C.fonce);
+      const c0 = citationSur(card, C, p, 120, regleTop - 14, ink, C.fonce, false, true);
+      if (!c0.ok) warn.push('phrase');
       top = c0.debut - 18;
       out += panneauVerre(p, 36, top, 432, 648 - top, 14, card.image, { c: C.c }, 0.7, '#FFFFFF') + c0.svg;
     } else {
       // sans photo : pas de cadre, la phrase en blanc sur le fond, entre deux filets arc-en-ciel
-      const c0 = citationSur(card, C, p, 150, 600, '#FFFFFF', '#FFE7A8', true);
+      const c0 = citationSur(card, C, p, 150, regleTop - 40, '#FFFFFF', '#FFE7A8', true, true);
+      if (!c0.ok) warn.push('phrase');
       const filet = y => `<rect x="172" y="${f1(y - 1.3)}" width="66" height="2.6" rx="1.3" fill="url(#${p}arcx)"/><rect x="266" y="${f1(y - 1.3)}" width="66" height="2.6" rx="1.3" fill="url(#${p}arcx)"/>` + etoile4(252, y, 8, '#FFFFFF', 0.95);
       out += filet(c0.debut - 26) + c0.svg + filet(c0.fin + 26);
     }
+    out += rg.svg(regleTop);
   } else {
     const tb = texteAtoutSur(card, null, ink, 240, 400);
     if (!tb.ok) warn.push('effet');
