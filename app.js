@@ -263,7 +263,16 @@ function toast(texte, action, fn, duree) {
 $('#toastAction').addEventListener('click', () => { const f = toastFn; $('#toast').hidden = true; toastFn = null; clearTimeout(toastTimer); if (f) f(); });
 
 // ================= Contexte de rendu =================
-function ctxPour(card, p) {
+function ctxPour(card, p, sansPano) {
+  const ctx = ctxBase(card, p);
+  // Panorama : les titres des cartes voisines s'alignent sur le bloc de texte le plus haut.
+  if (!sansPano && card.panorama && card.panorama.total > 1 && typeof membresPano === 'function') {
+    const m = membresPano(card);
+    if (m.length > 1) ctx.panoHaut = Math.max(...m.map(c => M.hauteurPanorama(c, ctxBase(c, 'hp'))));
+  }
+  return ctx;
+}
+function ctxBase(card, p) {
   const serie = serieDe(card.id) || serieCourante();
   const ctx = { p: p || 'c', numero: serie ? (numerosDe(serie)[card.id] || '') : '', symbole: serie ? symboleDe(serie) : null, mois: serie && serie.mois, annee: serie && (serie.annee || +(serie.date || '').slice(0, 4) || null) };
   if (card.categorie === 'moment' && card.stade !== 'base') {
@@ -582,7 +591,7 @@ function majApercu() {
 
 // ---- Vue « Toutes les cartes » de l'atelier : une grille de 3 colonnes, comme la planche A4 ----
 const signatures = {};
-function signature(card, ctx) { return JSON.stringify(card, (k, v) => (k === 'data' ? undefined : v)) + '|' + ctx.numero + '|' + JSON.stringify(ctx.symbole && (ctx.symbole.id || ctx.symbole.image || ctx.symbole.label)) + '|' + (ctx.vignette ? (ctx.vignette.nom || '') + (ctx.vignette.image ? ctx.vignette.image.id + JSON.stringify([ctx.vignette.image.zoom, ctx.vignette.image.ox, ctx.vignette.image.oy, ctx.vignette.image.filtre, !!ctx.vignette.image.data]) : '') : '') + '|' + !!(card.image && card.image.data); }
+function signature(card, ctx) { return JSON.stringify(card, (k, v) => (k === 'data' ? undefined : v)) + '|' + ctx.numero + '|' + (ctx.panoHaut || '') + '|' + JSON.stringify(ctx.symbole && (ctx.symbole.id || ctx.symbole.image || ctx.symbole.label)) + '|' + (ctx.vignette ? (ctx.vignette.nom || '') + (ctx.vignette.image ? ctx.vignette.image.id + JSON.stringify([ctx.vignette.image.zoom, ctx.vignette.image.ox, ctx.vignette.image.oy, ctx.vignette.image.filtre, !!ctx.vignette.image.data]) : '') : '') + '|' + !!(card.image && card.image.data); }
 function rendreGrille() {
   const el = $('#grille'), serie = serieCourante(), cartes = cartesDe(serie), num = numerosDe(serie);
   const ordre = cartes.map(c => c.id).join(',');
