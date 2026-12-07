@@ -487,7 +487,7 @@ const couchesDe = el => el._couches || (el._couches = GLISSE.flatMap(([s, u]) =>
 function inclinerVite(el, x, y, force) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;
   if (!el.classList.contains('gyro')) { tenir(el); el.classList.add('gyro'); el._couches = el._repos = null; }
-  const [a, b, d] = penche(el, x, y, force || 12);
+  const [a, b, d] = penche(el, x, y, force == null ? 12 : force);
   inn.style.transform = `rotateY(${a.toFixed(2)}deg) rotateX(${b.toFixed(2)}deg) scale(var(--sc,1))`;
   for (const [e, u] of couchesDe(el)) { const v = (d * u).toFixed(3) + '%'; e.style.transform = `translate(${v},${v})`; }
 }
@@ -527,25 +527,41 @@ function brancherRelief(zone, trouver, force) {
 }
 
 // ================= Gyroscope (téléphone) =================
-// Sur téléphone, pas de souris : c'est en inclinant le téléphone qu'on incline la carte en grand
-// (loupe, booster, aperçu agrandi) et qu'on fait bouger ses reflets, comme si on tenait la carte.
-// Le « tout droit » est la façon dont le téléphone est tenu quand la carte apparaît ; il suit
-// ensuite doucement la main. Sur iPhone, l'autorisation est demandée une fois, au premier toucher.
+// Sur téléphone, pas de souris : c'est en inclinant le téléphone qu'on incline les cartes et qu'on
+// fait glisser leur lumière, comme si on les tenait en main. Une grande carte (loupe, booster,
+// aperçu agrandi) suit seule le téléphone ; sinon, ce sont toutes les cartes vivantes à l'écran
+// (dans le classeur, derrière le plastique, seule leur lumière bouge). Le « tout droit » est la
+// façon dont le téléphone est tenu au départ ; il suit ensuite doucement la main. Sur iPhone,
+// l'autorisation est demandée une fois, au premier toucher sur un booster ou une carte.
 const Gyro = (() => {
   const dispo = matchMedia('(hover: none) and (pointer: coarse)').matches && 'DeviceOrientationEvent' in window;
   const sources = [];               // [trouver, force], dans l'ordre de priorité
-  let ecoute = false, refus = false, cible = null, force = 12, base = null, vide = 0, doigt = false;
-  let voulu = null, actuel = null, boucle = 0, prec = 0;
+  let ecoute = false, refus = false, accorde = false, cible = null, force = 12, base = null, vide = 0, doigt = false;
+  let voulu = null, actuel = null, boucle = 0, prec = 0, groupe = [], vuGroupe = -1e9;
   const borneG = v => Math.max(-0.5, Math.min(0.5, v));
+  const forceGroupe = el => (el.closest('.poche') ? 0 : 10);
   function trouverCible() { for (const [t, f] of sources) { const el = t(); if (el && el.isConnected) return [el, f]; } return null; }
-  // Chaque mesure donne seulement la position voulue ; la carte la rejoint en douceur, image par image.
+  // Les cartes vivantes visibles, revues de temps en temps (pas à chaque image). Celles qui
+  // arrivent prennent tout de suite la pose du téléphone ; celles qui partent sont lâchées.
+  function majGroupe(t, tout) {
+    if (!tout && t - vuGroupe < 400) return;
+    vuGroupe = t;
+    const neuf = cible || doigt ? [] : [...document.querySelectorAll('.c3.vivant')].filter(el => el.offsetParent && visibleA(el.getBoundingClientRect()));
+    for (const el of groupe) if (!neuf.includes(el)) lacherVite(el);
+    if (actuel) for (const el of neuf) if (!groupe.includes(el)) inclinerVite(el, actuel.x, actuel.y, forceGroupe(el));
+    groupe = neuf;
+  }
+  // Chaque mesure donne seulement la pose voulue ; les cartes la rejoignent en douceur, image par image.
   function surOrientation(e) {
     if (e.beta == null || e.gamma == null) return;
-    const c = doigt ? null : trouverCible();
-    if (!c) { if (cible && !doigt) lacherVite(cible); cible = null; if (++vide > 150) arreter(); return; }
+    document.documentElement.classList.add('gyro-actif');   // les cartes ne bougent plus toutes seules
+    if (doigt) return;                                        // un doigt tient la grande carte
+    const t = performance.now(), c = trouverCible(), el = c ? c[0] : null;
+    if (el !== cible) { if (cible) lacherVite(cible); cible = el; force = c ? c[1] : 12; actuel = null; majGroupe(t, true); }
+    else if (!cible) majGroupe(t);
+    if (!cible && !groupe.length) { if (++vide > 150) arreter(); return; }
     vide = 0;
     const b = e.beta, g = e.gamma;
-    if (c[0] !== cible) { if (cible) lacherVite(cible); cible = c[0]; force = c[1]; base = null; actuel = null; }
     // au premier relevé, ou après un saut (téléphone presque vertical), on repart de là ;
     // ensuite, le « tout droit » suit très doucement la façon de tenir le téléphone
     if (!base || Math.abs(g - base.g) > 70 || Math.abs(b - base.b) > 70) base = { b, g };
@@ -555,16 +571,18 @@ const Gyro = (() => {
   }
   function animer(t) {
     boucle = 0;
-    if (!cible || !voulu || !cible.isConnected) return;
+    if (!voulu || doigt) return;
     const dt = prec ? Math.min(50, t - prec) : 16; prec = t;
     const k = 1 - Math.exp(-dt / 70);
     if (!actuel) actuel = { x: 0.5, y: 0.5 };
     actuel.x += (voulu.x - actuel.x) * k; actuel.y += (voulu.y - actuel.y) * k;
-    inclinerVite(cible, actuel.x, actuel.y, force);
+    if (cible) { if (!cible.isConnected) return; inclinerVite(cible, actuel.x, actuel.y, force); }
+    else for (const el of groupe) inclinerVite(el, actuel.x, actuel.y, forceGroupe(el));
     if (Math.abs(voulu.x - actuel.x) + Math.abs(voulu.y - actuel.y) > 0.0006) boucle = requestAnimationFrame(animer);
   }
-  function lancer() { if (ecoute) return; ecoute = true; vide = 0; base = null; window.addEventListener('deviceorientation', surOrientation); }
-  function arreter() { if (!ecoute) return; ecoute = false; window.removeEventListener('deviceorientation', surOrientation); if (cible) lacherVite(cible); cible = null; voulu = actuel = null; }
+  function lacherTout() { if (cible) lacherVite(cible); cible = null; for (const el of groupe) lacherVite(el); groupe = []; }
+  function lancer() { accorde = true; if (ecoute) return; ecoute = true; vide = 0; base = null; vuGroupe = -1e9; window.addEventListener('deviceorientation', surOrientation); }
+  function arreter() { if (!ecoute) return; ecoute = false; window.removeEventListener('deviceorientation', surOrientation); lacherTout(); voulu = actuel = null; }
   function demander() {
     if (!dispo || refus) return;
     const D = window.DeviceOrientationEvent;
@@ -573,7 +591,9 @@ const Gyro = (() => {
   }
   // Un toucher sur un booster ou une carte : c'est le moment de demander (il faut un geste).
   if (dispo) document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.etagere-booster,.poche,.tc-carte,#ouverture,#loupe,#apercu')) demander(); }, true);
-  return { dispo, demander, brancher: (trouver, f) => sources.push([trouver, f]), doigt: v => { doigt = v; if (v) { cible = null; actuel = null; } } };
+  // Une fois autorisé, le gyroscope reprend à chaque changement de vue (il s'arrête quand aucune carte n'est à l'écran).
+  if (dispo) window.addEventListener('hashchange', () => { if (accorde) lancer(); });
+  return { dispo, demander, brancher: (trouver, f) => sources.push([trouver, f]), doigt: v => { doigt = v; if (v) { cible = null; actuel = null; for (const el of groupe) lacherVite(el); groupe = []; } } };
 })();
 
 // ================= Petites animations =================
@@ -2376,10 +2396,14 @@ $('#ofValider').addEventListener('click', () => {
 // partir : la suivante est dessous. Plus la carte est rare, plus la révélation est belle.
 const O = { k: null, cartes: [], i: 0, etat: 'ferme', jeton: 0, occupe: false, fermeture: false, source: null, cfg: null, p: '' };
 const NIVEAU = { '': 0, 'peu-commune': 1, rare: 1, holo: 2, 'full-art': 3, secrete: 4 };
-// Le booster entier doit tenir dans la scène (sous le titre), avec un peu de marge pour flotter.
+// Le booster entier tient à l'écran, centré sur l'écran : sous le titre, au-dessus du texte de la
+// barre du bas (le haut de cette barre est une marge vide), avec un peu de place pour flotter.
 function tailleOuverture() {
-  const sc = $('#oScene'); if (!sc || !sc.clientHeight) return;
-  const H = sc.clientHeight - 50 - 28, W = sc.clientWidth - 28;
+  const ov = $('#ouverture'), sc = $('#oScene'); if (!sc || !ov.clientHeight) return;
+  const r = ov.getBoundingClientRect(), C = r.height / 2;
+  const haut = $('#oTitre').getBoundingClientRect().bottom - r.top + 12;
+  const bas = $('#ouverture .o-bas').getBoundingClientRect().top - r.top + 6;
+  const H = 2 * Math.min(C - haut, bas - C), W = sc.clientWidth - 28;
   sc.style.setProperty('--ph', Math.max(220, Math.floor(Math.min(H, W * 118 / 72))) + 'px');
 }
 async function ouvrirBooster(k) {

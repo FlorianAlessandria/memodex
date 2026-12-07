@@ -138,6 +138,10 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3.actif .c3-in,.c3.actif .c3-fx>i,.c3.actif .c3-t b,.c3.revient .c3-in,.c3.revient .c3-fx>i,.c3.revient .c3-t b{animation-play-state:paused}
 /* Au téléphone (gyroscope ou doigt), la carte et ses calques sont placés à chaque image par le script. */
 .c3.gyro .c3-in,.c3.gyro .c3-fx>i,.c3.gyro .c3-t b{transition:none;will-change:transform}
+/* Sur téléphone, une carte ne penche jamais toute seule : c'est le téléphone qu'on incline. Dès que le
+   gyroscope répond, sa lumière non plus ne bouge plus seule : les cartes suivent le téléphone. */
+@media (hover:none) and (pointer:coarse){.c3.vivant .c3-in{animation-name:none}}
+.gyro-actif .c3.vivant .c3-fx>i,.gyro-actif .c3.vivant .c3-t b{animation:none}
 @media (prefers-reduced-motion:reduce){.c3.vivant .c3-in,.c3.vivant .c3-fx>i,.c3.vivant .c3-t b,.c3-etoiles path,.o-paquet.flotte,.o-rayons{animation:none}.c3-etoiles path{opacity:.9;transform:none}}
 /* éclats et étincelles */
 .eclat{position:fixed;z-index:40;border-radius:50%;pointer-events:none;box-shadow:0 0 6px rgba(255,240,200,.9)}
@@ -206,6 +210,10 @@ body[data-vue=atelier] #vAtelier{display:grid}
 /* Pendant l'ouverture, la barre du bas garde toujours la même hauteur (aide sur deux lignes au plus,
    une rangée de boutons) : quand « Tout voir » apparaît, la scène ne bouge pas d'un pixel. */
 #ouverture:not(.fini) .o-bas{height:calc(98px + max(18px,env(safe-area-inset-bottom)));min-height:0}
+/* Pendant l'ouverture, le booster (puis ses cartes) est centré sur tout l'écran : la scène couvre l'écran
+   entier et la barre du bas se pose par-dessus, sous le booster (sa taille : tailleOuverture, en JS). */
+#ouverture:not(.fini) #oScene{position:absolute;inset:0;padding:0}
+#ouverture:not(.fini) .o-bas{position:absolute;left:0;right:0;bottom:0}
 #oAide{font-weight:800;color:#C9D3F2;text-align:center;font-size:14px;line-height:19px;min-height:38px;max-width:100%;display:flex;flex-direction:column;align-items:center}
 #oAide>span{max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #oAide .l2{font-weight:700;opacity:.7}
