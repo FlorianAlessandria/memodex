@@ -418,7 +418,7 @@ function renderBase(card, ctx) {
     }
     // en-tête
     const hx0 = fullArt ? 40 : 37, hx1 = fullArt ? 464 : 467;
-    const hy = fullArt ? 30 : 29, hh = evo ? 56 : 50;
+    const hy = fullArt ? 30 : 29, hh = evo ? (fullArt ? 60 : 56) : 50;
     if (fullArt && card.promo) out += bandeauPromo({ x: 22, y: 30 + hh, w: 460, h: 560 }, p);
     if (fullArt) out += panneauVerre(p, 30, 30, 444, hh, 10, card.image, theme, 0.46);
     if (holo) out += panneauVerre(p, 27, 26, 450, hh + 6, 12, card.image, theme, 0.5);
@@ -443,17 +443,17 @@ function renderBase(card, ctx) {
       const lw = width(lab + ' · ', lf);
       const er = fitLine('évolue de ' + de, ef, 10.5, 8, nameRight - nx - lw);
       if (!er.ok) warn.push('evolueDe');
-      out += T(nx, cy - 8, lab + ' · ', lf, theme.k) + T(nx + lw, cy - 8, 'évolue de ' + de, er.f, theme.k);
+      out += T(nx, cy - 15.5, lab + ' · ', lf, theme.k) + T(nx + lw, cy - 15.5, 'évolue de ' + de, er.f, theme.k);
       const r = fitLine(card.nom || '', fnt('F', 700, 28), 28, 18, nameRight - nx);
       if (!r.ok) warn.push('nom');
-      out += nomTexte(nx, cy + 18, card.nom || '', r.f, ink, rare, theme);
+      out += nomTexte(nx, cy + 10.5, card.nom || '', r.f, ink, rare, theme);
     } else {
       const pl = plaqueStade('BASE', hx0, cy - 11);
       out += pl.svg;
       nx = hx0 + pl.w + 9;
       const r = fitLine(card.nom || '', fnt('F', 600, 31), 31, 20, nameRight - nx);
       if (!r.ok) warn.push('nom');
-      out += nomTexte(nx, cy + 11, card.nom || '', r.f, ink, rare, theme);
+      out += nomTexte(nx, cy + 10.5, card.nom || '', r.f, ink, rare, theme);
     }
     if (!fullArt) {
       if (card.infos) { const pi = plaqueInfos(card.infos, 252, 321 + extra, 380); if (!pi.ok) warn.push('infos'); out += pi.svg; }
@@ -530,7 +530,7 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
   if (pleine && card.promo) out += bandeauPromo({ x: 22, y: 110, w: 460, h: 572 }, p);
 
   // En-tête dans le bandeau (ajouté après l'image, avec le bandeau)
-  let entete = T(40, 46, 'ATOUT', fnt('N', 900, 12.5, false, 3), '#FFFFFF', { opacity: 0.88 });
+  let entete = T(40, 45, 'ATOUT', fnt('N', 900, 12.5, false, 3), '#FFFFFF', { opacity: 0.88 });
   const pf = fnt('N', 900, 11.5, false, 1.2), pw = 14 + 6 + width(C.label, pf) + 20;
   entete += `<rect x="${f1(466 - pw)}" y="30.5" width="${f1(pw)}" height="23" rx="11.5" fill="${C.fonce}" fill-opacity="0.35"/><rect x="${f1(466 - pw)}" y="29" width="${f1(pw)}" height="23" rx="11.5" fill="#FFFFFF"/>` +
     `<g transform="translate(${f1(466 - pw + 9)} 33.5) scale(0.6)">${iconeAtout(cat, C.c, '#FFFFFF')}</g>` + T(466 - pw + 29, 45, C.label, pf, C.c);
@@ -601,7 +601,7 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
     if (card.promo) out += bandeauPromo({ x: 22, y: 110, w: 460, h: 572 }, p);
   } else if (isCit) {
     const box0 = citPleine ? { x: 37, y: 136, w: 430, h: citVide ? panneauBas - 152 : 300 + extra } : vis;
-    const box = card.tampon && card.tampon.modele ? Object.assign({}, box0, { h: box0.h - 58 }) : box0;
+    const box = tamponAuto(card) ? Object.assign({}, box0, { h: box0.h - 58 }) : box0;
     if (!citPleine) {
       if (!holo) out += cadreRarete(card, 37, 94, 430, 254 + extra, 10.5, p);
       out += `<defs><pattern id="${p}lig" width="10" height="26" patternUnits="userSpaceOnUse" y="${box.y + 8}"><rect width="10" height="1.5" fill="${C.c}" fill-opacity="0.14"/></pattern></defs><rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="#FFFDF8"/><rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="url(#${p}lig)"/>`;
@@ -630,7 +630,7 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
   }
 
   // Bandeau et en-tête, par-dessus l'image
-  out += (pleine ? bandeauAtoutVerre(C, p) : bandeauAtout(C, p)) + entete;
+  out += (pleine ? bandeauAtoutVerre(C, p) : card.rarete === 'holo' ? bandeauAtoutVerre(C, p, 'fondu') : bandeauAtout(C, p)) + entete;
 
   // Panneau de texte
   const filig = Math.min(4.2, Math.max(0, (pH - 24) / 24));
@@ -833,15 +833,18 @@ const ARC_STOPS = '<stop offset="0" stop-color="#FF7AB6"/><stop offset="0.25" st
 
 // --- Petits outils ---
 const TS = (x, y, str, f, fill, o) => T(x, y + 2, str, f, 'rgba(0,0,0,0.5)', o) + T(x, y, str, f, fill, o);
-function voile(p, id, y0, y1, col, a0, a1) {
-  const am = a0 + (a1 - a0) * 0.62;
-  return `<defs><linearGradient id="${p}${id}" x1="0" y1="${f1(y0)}" x2="0" y2="${f1(y1)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${col}" stop-opacity="${a0}"/><stop offset="0.55" stop-color="${col}" stop-opacity="${f1(am)}"/><stop offset="1" stop-color="${col}" stop-opacity="${a1}"/></linearGradient></defs>` +
-    `<g clip-path="url(#${p}int)"><rect x="22" y="${f1(y0)}" width="460" height="${f1(y1 - y0)}" fill="url(#${p}${id})"/></g>`;
+// Fondus de la couleur de la carte sous le texte posé sur la photo (Secrète, panorama). Ils suivent la
+// hauteur du texte : en haut, ils s'arrêtent peu après la dernière ligne de l'en-tête ; en bas, ils
+// commencent peu avant la première ligne du texte de jeu. La photo reste visible au maximum.
+function fonduHaut(p, id, yTexte, col, a, x, w) {
+  const y1 = yTexte + 48, k = v => f1(Math.max(0, v - 22) / (y1 - 22));
+  return `<defs><linearGradient id="${p}${id}" x1="0" y1="22" x2="0" y2="${f1(y1)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${col}" stop-opacity="${a}"/><stop offset="${k(yTexte - 40)}" stop-color="${col}" stop-opacity="${f1(a * 0.75)}"/><stop offset="${k(yTexte)}" stop-color="${col}" stop-opacity="${f1(a * 0.45)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>` +
+    `<g clip-path="url(#${p}int)"><rect x="${x}" y="22" width="${w}" height="${f1(y1 - 22)}" fill="url(#${p}${id})"/></g>`;
 }
-function voileBas(p, id, yPlein, col, a) {
-  const y0 = Math.max(22, yPlein - 150);
-  return `<defs><linearGradient id="${p}${id}" x1="0" y1="${f1(y0)}" x2="0" y2="682" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${col}" stop-opacity="0"/><stop offset="${f1(Math.max(0, yPlein - 60 - y0) / (682 - y0))}" stop-color="${col}" stop-opacity="${f1(a * 0.45)}"/><stop offset="${f1((yPlein - y0) / (682 - y0))}" stop-color="${col}" stop-opacity="${f1(a * 0.82)}"/><stop offset="1" stop-color="${col}" stop-opacity="${a}"/></linearGradient></defs>` +
-    `<g clip-path="url(#${p}int)"><rect x="22" y="${f1(y0)}" width="460" height="${f1(682 - y0)}" fill="url(#${p}${id})"/></g>`;
+function fonduBas(p, id, yPlein, col, a, x, w) {
+  const y0 = Math.max(22, yPlein - 110), k = v => f1(Math.max(0, v - y0) / (682 - y0));
+  return `<defs><linearGradient id="${p}${id}" x1="0" y1="${f1(y0)}" x2="0" y2="682" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${col}" stop-opacity="0"/><stop offset="${k(yPlein - 50)}" stop-color="${col}" stop-opacity="${f1(a * 0.45)}"/><stop offset="${k(yPlein)}" stop-color="${col}" stop-opacity="${f1(a * 0.82)}"/><stop offset="1" stop-color="${col}" stop-opacity="${a}"/></linearGradient></defs>` +
+    `<g clip-path="url(#${p}int)"><rect x="${x}" y="${f1(y0)}" width="${w}" height="${f1(682 - y0)}" fill="url(#${p}${id})"/></g>`;
 }
 const etoile4 = (x, y, k, fill, o) => `<path d="M${f1(x)} ${f1(y - k)}Q${f1(x)} ${f1(y)} ${f1(x + k)} ${f1(y)}Q${f1(x)} ${f1(y)} ${f1(x)} ${f1(y + k)}Q${f1(x)} ${f1(y)} ${f1(x - k)} ${f1(y)}Q${f1(x)} ${f1(y)} ${f1(x)} ${f1(y - k)}Z" fill="${fill}" fill-opacity="${o == null ? 1 : o}"/>`;
 const pilule = (x, y, txt, bg, fg, a) => { const f = fnt('N', 900, 11, false, 0.9), w = width(txt, f) + 20; return `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="21" rx="10.5" fill="${bg}" fill-opacity="${a == null ? 1 : a}"/>` + T(x + 10, y + 14.6, txt, f, fg); };
@@ -873,20 +876,25 @@ function symboleRarete(r, xDroite, y, size, clair) {
 // le type se lit au corps de la carte (motif du thème, bandeau d'atout).
 const TIERS = 469; // 704 − 704/3 : haut maximal du texte de jeu sur une carte pleine image
 const PLEIN = 'x="-24" y="-24" width="552" height="752"';
-const lisere2 = (c1, c2) => `<rect x="9" y="9" width="486" height="686" rx="25" fill="none" stroke="${c1}" stroke-width="2.4"/><rect x="11.5" y="11.5" width="481" height="681" rx="23" fill="none" stroke="${c2}" stroke-width="1"/>`;
+const lisereCarte = (c1, c2) => `<rect x="9" y="9" width="486" height="686" rx="25" fill="none" stroke="${c1}" stroke-width="2.4"/><rect x="11.5" y="11.5" width="481" height="681" rx="23" fill="none" stroke="${c2}" stroke-width="1"/>`;
+const lisere2 = lisereCarte;
 function degrade(p, id, stops, x2, y2) { return `<linearGradient id="${p}${id}" x1="0" y1="0" x2="${x2 == null ? 1 : x2}" y2="${y2 == null ? 1 : y2}">${stops.map((c, i) => `<stop offset="${f1(i / (stops.length - 1))}" stop-color="${c}"/>`).join('')}</linearGradient>`; }
-function bordureRarete(card, p) {
+function bordureRarete(card, p, o) {
+  o = o || {};
   const r = (card.categorie || 'moment') === 'theme' ? 'theme' : (card.rarete || 'commune');
+  const lisere2 = o.sansLisere ? () => '' : lisereCarte;
   switch (r) {
     case 'commune':   // crème mat, grain de papier
       return `<defs><pattern id="${p}gr" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r="0.7" fill="#FFFFFF" fill-opacity="0.6"/><circle cx="6.5" cy="7" r="0.6" fill="#A8946C" fill-opacity="0.32"/></pattern></defs><rect ${PLEIN} fill="#ECE2C9"/><rect ${PLEIN} fill="url(#${p}gr)"/>` + lisere2('#FFFFFF', '#C6B58C');
     case 'peu-commune':   // argent brossé
       return `<defs>${degrade(p, 'ag', ['#9AA3AE', '#EEF1F5', '#B3BBC5', '#FAFBFC', '#949DA8'])}<pattern id="${p}br" width="5" height="3" patternUnits="userSpaceOnUse"><rect width="5" height="0.8" fill="#FFFFFF" fill-opacity="0.32"/></pattern></defs><rect ${PLEIN} fill="url(#${p}ag)"/><rect ${PLEIN} fill="url(#${p}br)"/>` + lisere2('#FFFFFF', '#717B87');
     case 'rare':   // or poli
-      return `<defs>${degrade(p, 'or', ['#B88F33', '#F7E3A2', '#D9B864', '#FFF3C4', '#A87F2A'])}<pattern id="${p}oh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="#FFFFFF" fill-opacity="0.16"/></pattern></defs><rect ${PLEIN} fill="url(#${p}or)"/><rect ${PLEIN} fill="url(#${p}oh)"/>` + lisere2('#FFF6D2', '#8A6A22');
-    case 'holo': {   // argent holographique : argent clair, reflets arc-en-ciel pastel, fines lignes de film holo
-      return `<defs>${degrade(p, 'ho', ['#D9DFE7', '#FFFFFF', '#CBD3DD', '#F6F8FB', '#C2CAD5'])}${degrade(p, 'hi', ['#FFB8DC', '#FFEFA8', '#B8F2D2', '#B4DEFF', '#D6C2FF', '#FFB8DC'], 1, 0.42)}<pattern id="${p}hl" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="1.3" height="9" fill="#FFFFFF" fill-opacity="0.55"/></pattern></defs>` +
-        `<rect ${PLEIN} fill="url(#${p}ho)"/><rect ${PLEIN} fill="url(#${p}hi)" opacity="0.5"/><rect ${PLEIN} fill="url(#${p}hl)"/>` + lisere2('#FFFFFF', '#8F9BAB');
+      return `<defs>${degrade(p, 'or', ['#BFA163', '#EBDDB4', '#D3BE8A', '#F4EBD0', '#B89A5E'])}<pattern id="${p}oh" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="7" fill="#FFFFFF" fill-opacity="0.16"/></pattern></defs><rect ${PLEIN} fill="url(#${p}or)"/><rect ${PLEIN} fill="url(#${p}oh)"/>` + lisere2('#FFF8E6', '#9C8452');
+    case 'holo': {   // argent holographique : reflets arc-en-ciel francs, fines lignes de film holo, étincelles, filet doré
+      const et = etoile4(7, 8, 3.2, '#FFFFFF', 0.95) + etoile4(29, 27, 2.4, '#FFFFFF', 0.9) + '<circle cx="18" cy="35" r="0.9" fill="#FFFFFF"/>';
+      return `<defs>${degrade(p, 'ho', ['#D3DAE4', '#FFFFFF', '#C6CEDA', '#F4F7FA', '#BCC5D2'])}${degrade(p, 'hi', ['#FF9ACB', '#FFE08A', '#9EEFC2', '#9AD2FF', '#C7A6FF', '#FF9ACB'], 1, 0.42)}<pattern id="${p}hl" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><rect width="1.3" height="9" fill="#FFFFFF" fill-opacity="0.5"/></pattern><pattern id="${p}hs" width="40" height="44" patternUnits="userSpaceOnUse">${et}</pattern></defs>` +
+        `<rect ${PLEIN} fill="url(#${p}ho)"/><rect ${PLEIN} fill="url(#${p}hi)" opacity="0.78"/><rect ${PLEIN} fill="url(#${p}hl)"/><rect ${PLEIN} fill="url(#${p}hs)"/>` + lisere2('#FFFFFF', '#B89A5E') +
+        (o.sansLisere ? '' : '<rect x="14" y="14" width="476" height="676" rx="21" fill="none" stroke="#D9C38E" stroke-width="1"/>');
     }
     case 'full-art': {   // nacre irisée : reflets en volutes, fines ondes, double filet champagne
       const tache = (cx, cy, rx, ry, c, a) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${c}" fill-opacity="${a}"/>`;
@@ -896,10 +904,11 @@ function bordureRarete(card, p) {
         // un rang de perles tout autour, juste à l'intérieur du filet
         '<rect x="16.3" y="16.9" width="471.4" height="671.4" rx="19" fill="none" stroke="#BFAE90" stroke-width="3.6" stroke-dasharray="0 9.5" stroke-linecap="round"/><rect x="16.3" y="16.3" width="471.4" height="671.4" rx="19" fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-dasharray="0 9.5" stroke-linecap="round"/>';
     }
-    case 'secrete': return bordurePrisme(p);
+    case 'secrete': return bordurePrisme(p, o);
     default: return bordure(false, p);
   }
 }
+const LISERES = { commune: ['#FFFFFF', '#C6B58C'], 'peu-commune': ['#FFFFFF', '#717B87'], rare: ['#FFF8E6', '#9C8452'], holo: ['#FFFFFF', '#B89A5E'], 'full-art': ['#FFFFFF', '#C8AE7E'], secrete: ['#FFFFFF', null] };
 // Holo : la photo n'a pas de cadre ; son bord bas est un filet blanc et irisé, avec une ombre douce
 function bordPhotoHolo(y, p) {
   return `<defs>${degrade(p, 'bph', ['#FF9ACB', '#FFE08A', '#9EEFC2', '#9AD2FF', '#C7A6FF'], 1, 0)}<linearGradient id="${p}bpo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A1E08" stop-opacity="0.24"/><stop offset="1" stop-color="#2A1E08" stop-opacity="0"/></linearGradient></defs>` +
@@ -908,8 +917,8 @@ function bordPhotoHolo(y, p) {
 // Cadre de la photo des cartes à cadre : de la matière de la rareté
 function cadreRarete(card, x, y, w, h, rx, p) {
   const r = card.rarete || 'commune';
-  const C = { commune: ['#B3A27C', '#E6DAC0', '#FFFFFF'], 'peu-commune': ['#717B87', null, '#FFFFFF'], rare: ['#A98436', null, '#FFF3C4'], holo: ['#1D2350', null, `url(#${p}cfi)`] }[r] || ['#A98436', null, '#F7E3A6'];
-  const g = r === 'peu-commune' || r === 'holo' ? ['#BCC3CC', '#F4F6F9', '#A9B1BB', '#E8ECF0'] : r === 'commune' ? null : ['#C9A24C', '#F7E3A2', '#D8B65E', '#FFF3C4'];
+  const C = { commune: ['#B3A27C', '#E6DAC0', '#FFFFFF'], 'peu-commune': ['#717B87', null, '#FFFFFF'], rare: ['#A88E58', null, '#FBF3DE'], holo: ['#1D2350', null, `url(#${p}cfi)`] }[r] || ['#A98436', null, '#F7E3A6'];
+  const g = r === 'peu-commune' || r === 'holo' ? ['#BCC3CC', '#F4F6F9', '#A9B1BB', '#E8ECF0'] : r === 'commune' ? null : ['#CDB585', '#F2E6C6', '#DCC79C', '#FAF1DA'];
   const fill = g ? `url(#${p}cf)` : C[1];
   return (g ? `<defs>${degrade(p, 'cf', g)}${r === 'holo' ? degrade(p, 'cfi', ['#FF9ACB', '#FFE08A', '#9EEFC2', '#9AD2FF', '#C7A6FF'], 1, 0.3) : ''}</defs>` : '') +
     `<rect x="${f1(x - 0.75)}" y="${f1(y + 2.25)}" width="${f1(w + 1.5)}" height="${f1(h + 1.5)}" rx="${f1(rx + 0.75)}" fill="none" stroke="#2A1E08" stroke-opacity="0.16" stroke-width="3"/>` +
@@ -918,8 +927,13 @@ function cadreRarete(card, x, y, w, h, rx, p) {
     `<rect x="${f1(x + 6.75)}" y="${f1(y + 6.75)}" width="${f1(w - 13.5)}" height="${f1(h - 13.5)}" rx="${f1(Math.max(0, rx - 6))}" fill="none" stroke="${C[2]}" stroke-width="1.5"/>`;
 }
 // Full art : le bandeau de couleur de l'atout laisse voir la photo
-function bandeauAtoutVerre(C, p) {
-  return `<g clip-path="url(#${p}int)"><path d="M22 22 H482 V104 L22 116 Z" fill="${C.c}" fill-opacity="0.74"/><path d="M22 22 H482 V104 L22 116 Z" fill="url(#${p}raie2)"/><path d="M22 116 L482 104 V110 L22 122 Z" fill="${C.clair}" fill-opacity="0.8"/></g>`;
+// Bandeau d'atout en verre. Full art : verre uniforme (0.74). Holo (o = 'fondu') : opaque en haut,
+// il s'éclaircit vers le bas et laisse deviner la photo : la transition entre la Rare et la Full art.
+function bandeauAtoutVerre(C, p, o) {
+  const fondu = o === 'fondu', a = fondu ? 0.86 : 0.74;
+  const fond = fondu ? `url(#${p}bvh)` : C.c;
+  const def = fondu ? `<defs><linearGradient id="${p}bvh" gradientUnits="userSpaceOnUse" x1="0" y1="22" x2="0" y2="116"><stop offset="0" stop-color="${C.c}" stop-opacity="0.97"/><stop offset="0.45" stop-color="${C.c}" stop-opacity="0.9"/><stop offset="1" stop-color="${C.c}" stop-opacity="0.58"/></linearGradient></defs>` : '';
+  return `${def}<g clip-path="url(#${p}int)"><path d="M22 22 H482 V104 L22 116 Z" fill="${fond}"${fondu ? '' : ` fill-opacity="${a}"`}/><path d="M22 22 H482 V104 L22 116 Z" fill="url(#${p}raie2)"/><path d="M22 116 L482 104 V110 L22 122 Z" fill="${C.clair}" fill-opacity="${f1(Math.min(0.95, a + 0.08))}"/></g>`;
 }
 // Règle d'un atout sans bandeau : posée directement sur la photo (Secrète)
 function regleNue(card, C, x0, w, ink, accent) {
@@ -964,13 +978,16 @@ function blocMoment(card, theme, ink, x0, w, bas, div, o) {
 function panneauVerre(p, x, y, w, h, rx, img, theme, alpha, col) {
   const id = p + 'vr' + uniq();
   if (!img || !img.data) return `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" rx="${rx}" fill="${col || '#FFF8E6'}" fill-opacity="0.88" stroke="#FFFFFF" stroke-width="1.5"/>`;
-  return `<defs><clipPath id="${id}c"><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" rx="${rx}"/></clipPath><filter id="${id}f" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="14"/></filter></defs>` +
-    `<g clip-path="url(#${id}c)"><g filter="url(#${id}f)">${imageDans(img, PLEINE, id, theme, { id: 'i' })}</g><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${col || '#FFF8E6'}" fill-opacity="${alpha}"/><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(Math.min(h, 40))}" fill="#FFFFFF" fill-opacity="0.18"/></g>` +
+  // reflet du haut : un dégradé qui s'efface (plus de bord net qui coupait le verre en deux)
+  const hl = Math.min(h, 64);
+  return `<defs><clipPath id="${id}c"><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" rx="${rx}"/></clipPath><filter id="${id}f" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="14"/></filter>` +
+    `<linearGradient id="${id}g" x1="0" y1="${f1(y)}" x2="0" y2="${f1(y + hl)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.24"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient></defs>` +
+    `<g clip-path="url(#${id}c)"><g filter="url(#${id}f)">${imageDans(img, PLEINE, id, theme, { id: 'i' })}</g><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" fill="${col || '#FFF8E6'}" fill-opacity="${alpha}"/><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(hl)}" fill="url(#${id}g)"/></g>` +
     `<rect x="${f1(x + 0.75)}" y="${f1(y + 0.75)}" width="${f1(w - 1.5)}" height="${f1(h - 1.5)}" rx="${rx}" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="1.5"/>`;
 }
 
 function enteteAtoutSur(card, C, nomCouleur) {
-  let e = T(40, 46, 'ATOUT', fnt('N', 900, 12.5, false, 3), '#FFFFFF', { opacity: 0.88 });
+  let e = T(40, 45, 'ATOUT', fnt('N', 900, 12.5, false, 3), '#FFFFFF', { opacity: 0.88 });
   const pf = fnt('N', 900, 11.5, false, 1.2), pw = 14 + 6 + width(C.label, pf) + 20;
   e += `<rect x="${f1(466 - pw)}" y="30.5" width="${f1(pw)}" height="23" rx="11.5" fill="#000" fill-opacity="0.25"/><rect x="${f1(466 - pw)}" y="29" width="${f1(pw)}" height="23" rx="11.5" fill="#FFFFFF"/>` +
     `<g transform="translate(${f1(466 - pw + 9)} 33.5) scale(0.6)">${iconeAtout(card.categorie, C.c, '#FFFFFF')}</g>` + T(466 - pw + 29, 45, C.label, pf, C.c);
@@ -1063,14 +1080,36 @@ const fondCitation = (C, p) => `<defs><linearGradient id="${p}fc" x1="0" y1="0" 
   T(60, 260, '«', fnt('F', 700, 220), '#FFFFFF', { opacity: 0.12 }) + T(444, 610, '»', fnt('F', 700, 220), '#FFFFFF', { opacity: 0.12, anchor: 'end' });
 
 // ================= Secrète : le prisme =================
-function bordurePrisme(p) {
+function bordurePrisme(p, o) {
+  o = o || {};
   let out = `<defs><linearGradient id="${p}pbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFB3D6"/><stop offset="0.2" stop-color="#FFE7A3"/><stop offset="0.4" stop-color="#A9F0CB"/><stop offset="0.6" stop-color="#A9D8FF"/><stop offset="0.8" stop-color="#D3BCFF"/><stop offset="1" stop-color="#FFB3D6"/></linearGradient>` +
     `<linearGradient id="${p}arcx" x1="0" y1="0" x2="1" y2="1">${ARC_STOPS}</linearGradient></defs><rect x="-24" y="-24" width="552" height="752" fill="url(#${p}pbg)"/>`;
   let r = 11; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   let fac = ''; for (let i = 0; i < 80; i++) { const x = rnd() * 552 - 24, y = rnd() * 752 - 24, k = 10 + rnd() * 26; fac += `M${f1(x)} ${f1(y - k)}L${f1(x + k * 0.8)} ${f1(y + k * 0.4)}L${f1(x - k * 0.7)} ${f1(y + k * 0.6)}Z`; }
   out += `<path d="${fac}" fill="#FFFFFF" fill-opacity="0.35" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="0.8"/>`;
   for (let i = 0; i < 18; i++) { const bord = rnd(); const x = bord < 0.5 ? (rnd() < 0.5 ? rnd() * 18 - 4 : 490 + rnd() * 18) : rnd() * 504, y = bord < 0.5 ? rnd() * 704 : (rnd() < 0.5 ? rnd() * 18 - 4 : 690 + rnd() * 18); out += etoile4(x, y, 3 + rnd() * 5, '#FFFFFF', 0.95); }
+  if (o.sansLisere) return out;
   return out + `<rect x="9" y="9" width="486" height="686" rx="25" fill="none" stroke="#FFFFFF" stroke-width="2.6"/><rect x="12" y="12" width="480" height="680" rx="23" fill="none" stroke="url(#${p}arcx)" stroke-width="1.6"/><rect x="15" y="15" width="474" height="674" rx="21" fill="none" stroke="#E8C46A" stroke-opacity="0.8" stroke-width="0.9"/>`;
+}
+// En-tête des cartes à texte posé sur la photo (Secrète, panorama) : la vignette d'évolution, le nom, les
+// PS et le badge (ou l'icône de l'atout) partagent une même ligne, centrée sur LIGNE_NOM ; le surtitre
+// est au-dessus, du bord gauche jusqu'au badge.
+const LIGNE_NOM = 72.5;
+function enteteLigne(card, ctx, p, theme, C, atout, X0, XD, tx, vg, clair) {
+  let svg = '', droite, kDroite;
+  if (!atout) {
+    svg += badge(theme, XD - 40, LIGNE_NOM - 19.5, 40);
+    const psf = fnt('F', 700, 28), psw = width(card.ps || '', psf);
+    if (card.ps) svg += TS(XD - 48, 83, card.ps, psf, '#FFE7A8', { anchor: 'end' }) + TS(XD - 48 - psw - 4, 82.5, 'PS', fnt('N', 900, 11, false, 0.5), '#FFE7A8', { anchor: 'end' });
+    droite = XD - 48 - psw - (card.ps ? 34 : 6);
+    kDroite = XD - 48;
+  } else {
+    svg += `<circle cx="${XD - 19}" cy="${LIGNE_NOM}" r="19" fill="#FFFFFF" fill-opacity="0.92"/><g transform="translate(${XD - 30.5} ${LIGNE_NOM - 11.5}) scale(0.96)">${iconeAtout(card.categorie, C.c, '#FFFFFF')}</g>`;
+    droite = XD - 50;
+    kDroite = XD - 46;
+  }
+  if (vg) svg += vignetteEvo(ctx, X0, LIGNE_NOM - 18, 48, 36, p, theme, '#FFFFFF');
+  return { svg, droite, kDroite };
 }
 function rendreSecrete(card, ctx, p) {
   const cat = card.categorie, atout = cat !== 'moment', isCit = cat === 'citation';
@@ -1084,33 +1123,30 @@ function rendreSecrete(card, ctx, p) {
   const W = '#FFFFFF', doux = 'rgba(255,255,255,0.88)', clair = atout ? tint(C.c, 0.62) : tint(theme.c, 0.62);
   const X0 = 42, LW = 420, XD = X0 + LW;   // une seule marge pour tout le texte
   let out = bordurePrisme(p);
-  const fondCit = () => `<defs><linearGradient id="${p}fs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${tint(C.c, 0.12)}"/><stop offset="0.55" stop-color="${C.c}"/><stop offset="1" stop-color="${shade(C.c, 0.3)}"/></linearGradient>` +
-    `<linearGradient id="${p}fl" x1="0" y1="0" x2="1" y2="0.35">${ARC_STOPS}</linearGradient></defs><rect x="22" y="22" width="460" height="660" fill="url(#${p}fs)"/>` +
-    `<path d="M22 300L482 120V170L22 370Z" fill="url(#${p}fl)" opacity="0.14"/><path d="M22 430L482 270V286L22 450Z" fill="#FFFFFF" opacity="0.08"/>`;
+  // citation (pas de photo) : un fond argenté traversé de reflets de prisme ; le violet ne vient qu'en haut et en bas, comme sur les autres Secrète
+  const fondCit = () => {
+    const tache = (cx, cy, rx, ry, c, a) => `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${c}" fill-opacity="${a}"/>`;
+    return `<defs>${degrade(p, 'fsa', ['#E3E7EF', '#FFFFFF', '#D8DDE7', '#F7F9FC', '#D0D6E1'])}<filter id="${p}fsb" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="30"/></filter>` +
+      `<linearGradient id="${p}fl" x1="0" y1="0" x2="1" y2="0.35">${ARC_STOPS}</linearGradient></defs><rect x="22" y="22" width="460" height="660" fill="url(#${p}fsa)"/>` +
+      `<g filter="url(#${p}fsb)">${tache(110, 250, 120, 70, '#FFB8DC', 0.55)}${tache(390, 330, 130, 80, '#A8DDFF', 0.55)}${tache(170, 450, 140, 70, '#D3BFFF', 0.5)}${tache(400, 200, 90, 60, '#FFE59A', 0.45)}${tache(260, 380, 110, 60, '#B8F2D2', 0.4)}</g>` +
+      `<path d="M22 330L482 150V196L22 392Z" fill="url(#${p}fl)" opacity="0.16"/><path d="M22 446L482 288V300L22 460Z" fill="#FFFFFF" opacity="0.7"/>`;
+  };
   out += fondInterieur(theme, false, p, isCit ? fondCit() : imageDans(card.image, PLEINE, p, atout ? { c: C.c } : theme, { placeholder: 'Ajoute une image (pleine carte)', mini: true }));
   out += `<defs><linearGradient id="${p}arcy" x1="0" y1="0" x2="1" y2="0">${ARC_STOPS}</linearGradient></defs>`;
   // ---- haut : fondu, puis l'en-tête
-  out += voile(p, 'vh', 22, 190, fondu, 0.84, 0);
+  out += fonduHaut(p, 'vh', card.infos && !isCit ? 124 : 100, fondu, isCit ? 0.9 : 0.84, 22, 460);
   let r = 11; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   for (let i = 0; i < 6; i++) { const side = i % 2, x = side ? 466 + rnd() * 8 : 30 + rnd() * 8, y = 170 + rnd() * 230; out += etoile4(x, y, 2.5 + rnd() * 3, '#FFFFFF', 0.85); }
   const evo = !atout && (card.stade === 'evolution-1' || card.stade === 'evolution-2');
   const vg = evo && aVignette(ctx), tx = vg ? X0 + 56 : X0;
-  let droite;
-  if (!atout) {
-    out += badge(theme, XD - 40, 38, 40);
-    const psf = fnt('F', 700, 28), psw = width(card.ps || '', psf);
-    if (card.ps) out += TS(XD - 48, 82, card.ps, psf, '#FFE7A8', { anchor: 'end' }) + TS(XD - 48 - psw - 4, 81, 'PS', fnt('N', 900, 11, false, 0.5), '#FFE7A8', { anchor: 'end' });
-    droite = XD - 48 - psw - (card.ps ? 34 : 6);
-  } else {
-    out += `<circle cx="${XD - 19}" cy="58" r="19" fill="#FFFFFF" fill-opacity="0.92"/><g transform="translate(${XD - 30.5} 46.5) scale(0.96)">${iconeAtout(cat, C.c, '#FFFFFF')}</g>`;
-    droite = XD - 50;
-  }
-  if (vg) out += vignetteEvo(ctx, X0, 40, 48, 36, p, theme, '#FFFFFF');
+  const en = enteteLigne(card, ctx, p, theme, C, atout, X0, XD, tx, vg, clair);
+  out += en.svg;
+  const droite = en.droite;
   const de = (ctx.vignette && ctx.vignette.nom) || card.evolueDeNom || '';
   const kick = atout ? 'ATOUT · ' + C.label : libStade(card) + (evo && de ? ' · évolue de ' + de : '');
-  const kf = fitLine(kick, fnt('N', 900, 10.5, false, 1), 10.5, 8, droite - tx);
+  const kf = fitLine(kick, fnt('N', 900, 10.5, false, 1), 10.5, 8, en.kDroite - X0);
   if (!kf.ok) warn.push('evolueDe');
-  out += TS(tx, 53, kick, kf.f, clair);
+  out += TS(X0, 53, kick, kf.f, clair);
   const nf = fitLine(card.nom || '', fnt('F', 700, 30), 30, 15, droite - tx);
   if (!nf.ok) warn.push('nom');
   out += TS(tx, 83, card.nom || '', nf.f, W);
@@ -1142,11 +1178,11 @@ function rendreSecrete(card, ctx, p) {
       if (sig) { y -= 18; bas += T(X0, y + 13, sig, fitLine(sig, fnt('N', 800, 14, true), 14, 10, LW).f, '#FFE7A8'); }
       top = y;
       // la phrase, en grand, centrée dans l'espace libre (comme le Full art)
-      const zoneH = Math.max(60, top - 34 - 132 - (card.tampon && card.tampon.modele ? 64 : 0));
+      const zoneH = Math.max(60, top - 34 - 132 - (tamponAuto(card) ? 64 : 0));
       const qf = fitCentre(cit.phrase || '', fnt('F', 600, 34), 34, 18, 390, 6, 1.18, zoneH);
       if (!qf.ok) warn.push('phrase');
       const th = qf.lines.length * qf.f.size * 1.18, qy = 132 + (zoneH - th) / 2;
-      out += TL(252, qy + qf.f.size * 0.9, qf.lines, qf.f, W, 1.18, { anchor: 'middle' });
+      out += TL(252, qy + qf.f.size * 0.9, qf.lines, qf.f, C.fonce, 1.18, { anchor: 'middle' });
     } else {
       const maxE = Math.max(60, y - (cat === 'personnage' ? 24 : 0) - TIERS);
       const tb = texteAtoutSur(card, null, W, maxE, LW);
@@ -1156,9 +1192,9 @@ function rendreSecrete(card, ctx, p) {
       top = y;
     }
   }
-  out += voileBas(p, 'vb', top - 4, fondu, 0.94) + `<rect x="${X0}" y="${f1(top - 12)}" width="${LW}" height="1.6" rx="0.8" fill="url(#${p}arcy)" opacity="0.9"/>`;
+  out += fonduBas(p, 'vb', top - 4, fondu, 0.94, 22, 460) + `<rect x="${X0}" y="${f1(top - 12)}" width="${LW}" height="1.6" rx="0.8" fill="url(#${p}arcy)" opacity="0.9"/>`;
   // citation : les guillemets encadrent la zone de la phrase, dans ses coins
-  if (isCit) { const gq = fnt('F', 700, 120); out += T(X0 - 4, 214, '«', gq, '#FFFFFF', { opacity: 0.12 }) + (card.tampon && card.tampon.modele ? '' : T(XD + 4, top - 28, '»', gq, '#FFFFFF', { opacity: 0.12, anchor: 'end' })); }
+  if (isCit) { const gq = fnt('F', 700, 120); out += T(X0 - 4, 228, '«', gq, C.c, { opacity: 0.16 }) + (tamponAuto(card) ? '' : T(XD + 4, top - 32, '»', gq, C.c, { opacity: 0.16, anchor: 'end' })); }
   out += bas;
   if (card.promo) out += bandeauPromo({ x: 22, y: libreHaut, w: 460, h: 582 - libreHaut }, p);
   const libre = (isCit ? 0 : top - 16) - libreHaut;
@@ -1173,87 +1209,98 @@ const PANO_ECART = 30; // écart entre deux cartes voisines, en unités de carte
 function rendrePanorama(card, ctx, p) {
   const pano = card.panorama, n = pano.total || 3, i = Math.min(n - 1, pano.part || 0);
   const img = card.image;
-  const cat = card.categorie, atout = cat !== 'moment', isCit = false;   // une citation n'entre pas dans un panorama
+  const cat = card.categorie, atout = cat !== 'moment';
   const theme = TH[card.theme] || THEMES[0], C = atout ? CATS[cat] : null;
   const warn = [];
+  // Les cartes d'un panorama n'ont pas de bord du côté de leurs voisines : la photo va jusqu'à la
+  // coupe (et dans le fond perdu), le cadre ne fait le tour que de l'ensemble.
+  const ouvG = i > 0, ouvD = i < n - 1;
+  const xg = ouvG ? -24 : 22, xd = ouvD ? 528 : 482, R = 10;
+  const contour = (x0, y0, x1, y1, r) => {
+    // rectangle aux coins arrondis seulement du côté extérieur
+    const a = (x, y) => `${f1(x)} ${f1(y)}`;
+    let d = `M${a(ouvG ? x0 : x0 + r, y0)}H${f1(ouvD ? x1 : x1 - r)}`;
+    d += ouvD ? `V${f1(y1)}` : `A${r} ${r} 0 0 1 ${a(x1, y0 + r)}V${f1(y1 - r)}A${r} ${r} 0 0 1 ${a(x1 - r, y1)}`;
+    d += `H${f1(ouvG ? x0 : x0 + r)}`;
+    d += ouvG ? 'Z' : `A${r} ${r} 0 0 1 ${a(x0, y1 - r)}V${f1(y0 + r)}A${r} ${r} 0 0 1 ${a(x0 + r, y0)}Z`;
+    return d;
+  };
+  // filets : le long du haut, du bas et du seul côté extérieur
+  const filet = (off, r, col, w) => {
+    const x0 = ouvG ? -30 : off, x1 = ouvD ? 534 : 504 - off, y0 = off, y1 = 704 - off;
+    const a = (x, y) => `${f1(x)} ${f1(y)}`;
+    let d;
+    if (!ouvG && !ouvD) d = contour(x0, y0, x1, y1, r);
+    else if (!ouvG) d = `M${a(x1, y0)}H${f1(x0 + r)}A${r} ${r} 0 0 0 ${a(x0, y0 + r)}V${f1(y1 - r)}A${r} ${r} 0 0 0 ${a(x0 + r, y1)}H${f1(x1)}`;
+    else if (!ouvD) d = `M${a(x0, y0)}H${f1(x1 - r)}A${r} ${r} 0 0 1 ${a(x1, y0 + r)}V${f1(y1 - r)}A${r} ${r} 0 0 1 ${a(x1 - r, y1)}H${f1(x0)}`;
+    else d = `M${a(x0, y0)}H${f1(x1)}M${a(x0, y1)}H${f1(x1)}`;
+    return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}"/>`;
+  };
+  const r0 = card.rarete || 'commune', L = LISERES[r0] || LISERES.commune;
+  let out = bordureRarete(card, p, { sansLisere: true });
+  out += filet(9, 25, L[0], 2.4) + (r0 === 'secrete' ? `<defs><linearGradient id="${p}arcx2" x1="0" y1="0" x2="1" y2="1">${ARC_STOPS}</linearGradient></defs>` + filet(12, 23, `url(#${p}arcx2)`, 1.6) : filet(11.5, 23, L[1], 1));
+  // la photo : une tranche de la grande image, jusqu'aux bords ouverts
+  out += `<defs><clipPath id="${p}int"><path d="${contour(xg, 22, xd, 682, R)}"/></clipPath></defs>`;
   let photo;
   if (img && img.data) {
     const pas = 504 + PANO_ECART, VW = n * 504 + (n - 1) * PANO_ECART, VH = 704;
-    const zoom = img.zoom || 1, s = Math.max(VW / img.w, VH / img.h) * zoom, iw = img.w * s, ih = img.h * s;
+    const zoom = img.zoom || 1, sc = Math.max(VW / img.w, VH / img.h) * zoom, iw = img.w * sc, ih = img.h * sc;
     const ix = (VW - iw) / 2 + (img.ox || 0) * 460 - i * pas, iy = (VH - ih) / 2 + (img.oy || 0) * 660;
     const fl = FILTRES[img.filtre] ? `<defs><filter id="${p}pf" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">${FILTRES[img.filtre].svg}</filter></defs>` : '';
-    photo = `${fl}<rect x="22" y="22" width="460" height="660" fill="#FFFFFF"/><image href="${img.data}" x="${f1(ix)}" y="${f1(iy)}" width="${f1(iw)}" height="${f1(ih)}" preserveAspectRatio="none"${fl ? ` filter="url(#${p}pf)"` : ''}/>`;
-  } else photo = imageDans(null, PLEINE, p, atout ? { c: C.c } : theme, { placeholder: 'Ajoute une photo en largeur', mini: true });
-  let out = bordureRarete(card, p);
-  out += atout ? fondAtout(C, false, p, photo) : fondInterieur(theme, false, p, photo);
-  // Tout le texte en bas : la photo reste libre en haut, d'une carte à l'autre. Le bloc se construit de bas en haut.
-  // ctx.panoHaut (hauteur du bloc le plus haut du panorama) aligne les titres des cartes voisines.
-  const div = 'rgba(255,255,255,.35)', OR = '#F4DD98';
-  let bas = '', y = 648;
-  if (atout) {
-    const rg = regleSur(card, C, '#0E0B1E', C.clair, 0.62);
-    if (!rg.ok) warn.push('regle');
-    y -= rg.h; bas += rg.svg(y); y -= 12;
-  }
-  if (isCit) {
-    const cit = card.citation || {};
-    if (cit.contexte) {
-      const cx = fitCentre(cit.contexte, fnt('N', 600, 13, true), 13, 10.5, 400, 3, 1.3);
-      if (!cx.ok) warn.push('contexte');
-      y -= cx.lines.length * cx.f.size * 1.3; bas += TL(252, y + cx.f.size * 0.95, cx.lines, cx.f, 'rgba(255,255,255,0.88)', 1.3, { anchor: 'middle' }); y -= 8;
-    }
-    const aut = [cit.auteur ? '— ' + cit.auteur : '', card.infos || ''].filter(Boolean).join(' · ');
-    if (aut) { bas += T(252, y - 4, aut, fitLine(aut, fnt('N', 800, 14, true), 14, 10, 400).f, OR, { anchor: 'middle' }); y -= 24; }
-    const qf = fitCentre(cit.phrase || '', fnt('F', 600, 28), 28, 16, 400, 4, 1.18);
-    if (!qf.ok) warn.push('phrase');
-    y -= qf.lines.length * qf.f.size * 1.18; bas += TL(252, y + qf.f.size * 0.9, qf.lines, qf.f, '#FFFFFF', 1.18, { anchor: 'middle' }); y -= 10;
-  } else if (!atout) {
-    const themeL = Object.assign({}, theme, { k: tint(theme.c, 0.6), talent: '#FFB8A8' });
-    const B = blocMoment(card, themeL, '#FFFFFF', 42, 420, y, div, { ppInk: 'rgba(255,255,255,0.86)', haut: TIERS });
-    if (!B.ok) warn.push('capacites');
-    bas += B.svg; y = B.top - 6;
-  } else {
-    const maxE = Math.max(60, y - (cat === 'personnage' ? 32 : 0) - TIERS);
-    const tb = texteAtoutSur(card, null, '#FFFFFF', maxE, 420);
-    if (!tb.ok) warn.push('effet');
-    y -= tb.h; bas += texteAtoutSur(card, y, '#FFFFFF', maxE, 420, 42).svg; y -= 8;
-    if (cat === 'personnage') { y -= 24; bas += pilule(42, y, 'APPARITIONS : ' + (card.apparitions || 1), '#FFFFFF', C.fonce, 0.92); y -= 8; }
-  }
-  // en-tête du bloc : pastilles, nom (+ PS), sous-titre ; aligné sur le plus haut des blocs voisins
-  const sous = isCit ? '' : atout ? (card.infos || '') : sousMoment(card, ctx);
-  const vgP = !atout && card.stade !== 'base' && aVignette(ctx);
-  const sousH = sous || vgP ? 24 : 0, hautNat = 648 - (y - sousH - 61);
-  y -= Math.max(0, (ctx.panoHaut || 0) - hautNat);
-  let tete = '';
-  if (sous || vgP) {
-    y -= 22;
-    if (vgP) tete += vignetteEvo(ctx, 42, y - 1, 30, 21, p, theme, OR);
-    if (sous) tete += TS(vgP ? 80 : 42, y + 14, sous, fitLine(sous, fnt('N', 700, 13, true), 13, 9.5, vgP ? 382 : 420).f, 'rgba(255,255,255,0.9)');
-    y -= 2;
-  }
-  const nomBase = y - 6;
-  let nomDroite = 462;
-  if (!atout) {
-    tete += badge(theme, 426, nomBase - 30, 36);
-    const psf = fnt('F', 700, 24), psw = card.ps ? width(card.ps, psf) : 0;
-    if (card.ps) tete += TS(418, nomBase, card.ps, psf, '#FFE7A8', { anchor: 'end' }) + TS(418 - psw - 4, nomBase - 1, 'PS', fnt('N', 900, 11, false, 0.5), '#FFE7A8', { anchor: 'end' });
-    nomDroite = card.ps ? 418 - psw - 30 : 414;
-  }
-  const nf = fitLine(card.nom || '', fnt('F', 600, 30), 30, 15, nomDroite - 42);
+    photo = `${fl}<rect x="-24" y="22" width="552" height="660" fill="#FFFFFF"/><image href="${img.data}" x="${f1(ix)}" y="${f1(iy)}" width="${f1(iw)}" height="${f1(ih)}" preserveAspectRatio="none"${fl ? ` filter="url(#${p}pf)"` : ''}/>`;
+  } else photo = imageDans(null, { x: -24, y: 22, w: 552, h: 660 }, p, atout ? { c: C.c } : theme, { mini: true });
+  out += `<path d="${contour(xg - 1.5, 23, xd + 1.5, 686, R + 1.5)}" fill="#2A1E08" fill-opacity="0.22"/><g clip-path="url(#${p}int)">${photo}</g>`;
+  out += `<path d="${contour(xg - 0.75, 21.25, xd + 0.75, 682.75, R + 0.75)}" fill="none" stroke="${atout ? '#8E949C' : '#C9A24C'}" stroke-width="1.5"/>`;
+  // ---- l'écriture des Secrète : en haut et en bas, sur un fondu de la couleur de la carte
+  const fondu = atout ? shade(C.c, 0.55) : shade(theme.c, 0.62);
+  const W = '#FFFFFF', doux = 'rgba(255,255,255,0.88)', clair = atout ? tint(C.c, 0.62) : tint(theme.c, 0.62);
+  const X0 = 42, LW = 420, XD = X0 + LW;
+  out += fonduHaut(p, 'vh', card.infos ? 120 : 96, fondu, 0.84, -24, 552);
+  const evo = !atout && (card.stade === 'evolution-1' || card.stade === 'evolution-2');
+  const vg = evo && aVignette(ctx), tx = vg ? X0 + 56 : X0;
+  const en = enteteLigne(card, ctx, p, theme, C, atout, X0, XD, tx, vg, clair);
+  out += en.svg;
+  const droite = en.droite;
+  const de = (ctx.vignette && ctx.vignette.nom) || card.evolueDeNom || '';
+  // Le surtitre, au-dessus de la ligne du nom, va du bord gauche jusqu'au badge. Trop long, « PANORAMA » devient « PANO. ».
+  const suite = atout ? C.label : libStade(card) + (evo && de ? ' · évolue de ' + de : '');
+  const largeK = en.kDroite - X0;
+  let kick = `PANORAMA ${i + 1}/${n} · ` + suite, kf = fitLine(kick, fnt('N', 900, 10.5, false, 1), 10.5, 9, largeK);
+  if (!kf.ok) { kick = `PANO. ${i + 1}/${n} · ` + suite; kf = fitLine(kick, fnt('N', 900, 10.5, false, 1), 10.5, 8, largeK); }
+  if (!kf.ok) warn.push('evolueDe');
+  out += TS(X0, 53, kick, kf.f, clair);
+  const nf = fitLine(card.nom || '', fnt('F', 700, 30), 30, 15, droite - tx);
   if (!nf.ok) warn.push('nom');
-  tete += TS(42, nomBase, card.nom || '', nf.f, '#FFFFFF');
-  y = nomBase - 26 - 21 - 8;
-  tete += pilule(42, y, `PANORAMA ${i + 1}/${n}`, '#0E0B1E', OR, 0.72);
-  if (!atout) { const lw = width(`PANORAMA ${i + 1}/${n}`, fnt('N', 900, 11, false, 0.9)) + 20; tete += pilule(42 + lw + 6, y, libStade(card), '#FFF8E6', '#5E4A2C', 0.92); }
-  else { const lf = fnt('N', 900, 11, false, 1.1), lw = width(C.label, lf) + 22; tete += `<rect x="${f1(462 - lw)}" y="${f1(y)}" width="${f1(lw)}" height="21" rx="10.5" fill="#FFFFFF" fill-opacity="0.92"/>` + T(462 - lw / 2, y + 14.6, C.label, lf, C.c, { anchor: 'middle' }); }
-  // voile : fondu depuis la photo, soutenu sous le texte, jusqu'en bas
-  const yv = Math.max(22, y - 90), kv = f1(Math.max(0.05, Math.min(0.95, (y - 6 - yv) / (682 - yv))));
-  out += `<defs><linearGradient id="${p}vb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0E0B1E" stop-opacity="0"/><stop offset="${kv}" stop-color="#0E0B1E" stop-opacity="0.62"/><stop offset="1" stop-color="#0E0B1E" stop-opacity="0.84"/></linearGradient></defs><rect x="22" y="${f1(yv)}" width="460" height="${f1(682 - yv)}" fill="url(#${p}vb)" clip-path="url(#${p}int)"/>`;
-  if (card.promo) out += bandeauPromo({ x: 22, y: 22, w: 460, h: Math.max(90, y - 30) }, p);
-  if (!(img && img.data) && y - 22 > 110) out += marqueurImage(atout ? C.c : theme.c, 252, 22 + (y - 22) / 2 - 6, 'Ajoute une photo en largeur');
-  out += bas + tete;
-  out += pied(card, ctx, 42, 420, 671.5, null, '#FFFFFF', { marque: 'rgba(255,255,255,0.85)', clair: true });
-  return { svg: out, warn, fen: PLEINE, panoHaut: hautNat, tampon: { x: 380, y: Math.max(120, Math.min(200, 22 + (y - 22) / 2)) } };
+  out += TS(tx, 83, card.nom || '', nf.f, W);
+  let libreHaut = 96;
+  if (card.infos) { out += TS(X0, 112, card.infos, fitLine(card.infos, fnt('N', 700, 12.5, true), 12.5, 9.5, LW).f, doux); libreHaut = 120; }
+  // ---- bas : le texte de jeu, collé en bas, dans le tiers bas
+  const div = 'rgba(255,255,255,0.32)';
+  let top, bas = '';
+  if (!atout) {
+    const themeL = Object.assign({}, theme, { k: clair, talent: '#FFC2B4' });
+    const B = blocMoment(card, themeL, W, X0, LW, 648, div, { ppInk: doux, haut: TIERS });
+    if (!B.ok) warn.push('capacites');
+    top = B.top; bas = B.svg;
+  } else {
+    const rg = regleNue(card, C, X0, LW, W, clair);
+    if (!rg.ok) warn.push('regle');
+    let y = 648 - rg.h; bas += rg.svg(y); y -= 12;
+    const maxE = Math.max(60, y - (cat === 'personnage' ? 24 : 0) - TIERS);
+    const tb = texteAtoutSur(card, null, W, maxE, LW);
+    if (!tb.ok) warn.push('effet');
+    y -= tb.h; bas += texteAtoutSur(card, y, W, maxE, LW, X0).svg;
+    if (cat === 'personnage') { y -= 22; bas += T(X0, y + 12, 'APPARITIONS : ' + (card.apparitions || 1), fnt('N', 900, 10.5, false, 1), clair); }
+    top = y;
+  }
+  out += fonduBas(p, 'vb', top - 4, fondu, 0.94, -24, 552);
+  out += `<rect x="${X0}" y="${f1(top - 12)}" width="${LW}" height="1.2" rx="0.6" fill="#FFFFFF" fill-opacity="0.45"/>`;
+  out += bas;
+  if (card.promo) out += bandeauPromo({ x: 22, y: libreHaut, w: 460, h: Math.max(90, top - 30 - libreHaut) }, p);
+  const libre = top - 16 - libreHaut;
+  if (!(img && img.data) && libre > 96) out += marqueurImage(atout ? C.c : theme.c, 252, libreHaut + libre / 2 - 4, 'Ajoute une photo en largeur');
+  out += pied(card, ctx, X0, LW, 671.5, null, W, { marque: 'rgba(255,255,255,0.9)', clair: true });
+  return { svg: out, warn, fen: { x: xg, y: 22, w: xd - xg, h: 660 }, panoHaut: 0, tampon: { x: 380, y: Math.max(150, Math.min(230, libreHaut + Math.max(0, libre) / 2)) } };
 }
 
 // ================= Tampon : un cachet par-dessus la photo =================
@@ -1279,7 +1326,7 @@ function tamponSvg(t, p, cx, cy, ctx) {
   const ink = ENCRES[v.encre] || v.encre || ENCRES.rouge;
   const haut = texteTampon(v.haut, ctx), bas = texteTampon(v.bas, ctx), centre = texteTampon(v.centre, ctx), sous = texteTampon(v.sous, ctx);
   const g = `<filter id="${p}grunge" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="${(t.seed || 4) % 97}" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.1 1.95" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/></filter>`;
-  let corps = '';
+  let corps = '', rayon = 62;   // rayon pour l'attraper à la souris ou au doigt dans l'atelier
   const nf = (w, s, ls) => fnt('N', w, s, false, ls || 0);
   if (v.forme === 'rond') {
     const taille = txt => Math.min(12, 12 * 140 / Math.max(1, width(txt, fnt('N', 900, 12, false, 2.2))));
@@ -1289,21 +1336,34 @@ function tamponSvg(t, p, cx, cy, ctx) {
     if (bas) corps += `<text font-family="Nunito" font-weight="900" font-size="${f1(taille(bas))}" letter-spacing="2.2" fill="${ink}" dy="9"><textPath href="#${p}tpb" startOffset="50%" text-anchor="middle">${esc(bas)}</textPath></text>`;
     const cf = fitLine(centre, fnt('F', 700, 26), 26, 12, 70).f;
     corps += T(0, sous ? 6 : 9, centre, cf, ink, { anchor: 'middle' }) + (sous ? T(0, 22, sous, fitLine(sous, nf(900, 10, 1.4), 10, 7, 66).f, ink, { anchor: 'middle' }) : '');
-    for (let k = 0; k < 4; k++) corps += `<path d="M-200 ${-21 + k * 14}q12 -7 24 0t24 0t24 0t24 0t24 0t20 0" fill="none" stroke="${ink}" stroke-width="3"/>`;
+    let ondes = '';
+    for (let k = 0; k < 4; k++) ondes += `<path d="M-200 ${-21 + k * 14}q12 -7 24 0t24 0t24 0t24 0t24 0t20 0" fill="none" stroke="${ink}" stroke-width="3"/>`;
+    // tampon posé à gauche : les ondes partent vers la droite, vers l'intérieur de la carte
+    corps += t.miroir ? `<g transform="scale(-1 1)">${ondes}</g>` : ondes;
   } else if (v.forme === 'coeur') {
+    rayon = 64;
     const d = 'M0 52C-36 26-62 6-62-20c0-18 14-32 31-32 13 0 24 7 31 18 7-11 18-18 31-18 17 0 31 14 31 32 0 26-26 46-62 72z';
     corps += `<path d="${d}" fill="none" stroke="${ink}" stroke-width="4.5"/><path d="${d}" fill="none" stroke="${ink}" stroke-width="1.6" transform="scale(0.8)"/>`;
     corps += T(0, 8, centre, fitLine(centre, fnt('F', 700, 30), 30, 12, 92).f, ink, { anchor: 'middle' }) + (sous ? T(0, 26, sous, fitLine(sous, nf(900, 10.5, 1.6), 10.5, 7, 80).f, ink, { anchor: 'middle' }) : '');
   } else {
     const f = fitLine(centre, fnt('F', 700, 22, false, 1.5), 22, 12, 240).f, w = Math.max(width(centre, f), width(sous || '', nf(900, 11, 1.6))) + 44;
+    rayon = Math.max(40, w / 2);
     corps += `<rect x="${f1(-w / 2)}" y="-34" width="${f1(w)}" height="68" rx="6" fill="none" stroke="${ink}" stroke-width="4"/><rect x="${f1(-w / 2 + 6)}" y="-28" width="${f1(w - 12)}" height="56" rx="3" fill="none" stroke="${ink}" stroke-width="1.5"/>`;
     corps += T(0, sous ? 4 : 8, centre, f, ink, { anchor: 'middle' }) + (sous ? T(0, 21, sous, nf(900, 11, 1.6), ink, { anchor: 'middle' }) : '');
   }
-  const angle = t.angle == null ? -14 : t.angle;
-  return `<defs>${g}</defs><g transform="translate(${f1(cx)} ${f1(cy)}) rotate(${angle}) scale(${f1(t.echelle || 1.12)})" filter="url(#${p}grunge)" opacity="0.95">${corps}</g>`;
+  const angle = t.angle == null ? -14 : +t.angle, e = +t.echelle || 1.12;
+  // le tampon reste dans la zone intérieure de la carte (jamais sur le cadre ni dans la marge de découpe) ;
+  // data-tampon (centre, rayon, taille, angle) permet à l'atelier de l'attraper sur l'aperçu
+  return `<defs>${g}<clipPath id="${p}tz"><rect x="22" y="22" width="460" height="660" rx="10"/></clipPath></defs><g clip-path="url(#${p}tz)" data-tampon="${f1(cx)} ${f1(cy)} ${f1(rayon * e)} ${f1(e)} ${f1(angle)}"><g transform="translate(${f1(cx)} ${f1(cy)}) rotate(${f1(angle)}) scale(${f1(e)})" filter="url(#${p}grunge)" opacity="0.95">${corps}</g></g>`;
 }
 let SCEAU = null;   // centre du macaron Promo de la carte en cours de dessin
+// Le tampon est-il à sa place automatique ? (sinon, la mise en page ne lui garde plus de coin)
+function tamponAuto(card) { return !!(card.tampon && card.tampon.modele && !card.tampon.pos); }
 function placeTampon(card, r) {
+  // Position choisie à la main dans l'atelier (glisser le tampon sur l'aperçu) : gardée telle quelle,
+  // ramenée dans la zone sûre pour ne pas être coupée à la découpe.
+  const m = card.tampon && card.tampon.pos;
+  if (m && isFinite(m.x) && isFinite(m.y)) { const x = Math.max(92, Math.min(412, +m.x)); return { x, y: Math.max(92, Math.min(612, +m.y)), miroir: x < 252 }; }
   const f = r.fen;
   let pos = r.tampon ? Object.assign({}, r.tampon) : !f || f.w >= 450 ? { x: 380, y: 200 } : { x: f.x + f.w - 88, y: f.y + Math.min(f.h - 70, 112) };
   // avec le macaron Promo (en haut à droite), le tampon descend juste en dessous
@@ -1324,7 +1384,7 @@ function renderCard(card, ctx) {
   if (cat !== 'theme' && cat !== 'citation' && card.panorama && card.panorama.total > 1) r = rendrePanorama(card, ctx, p);
   else if (cat !== 'theme' && card.rarete === 'secrete') r = rendreSecrete(card, ctx, p);
   else r = renderBase(card, ctx);
-  if (card.tampon && card.tampon.modele) { const pos = placeTampon(card, r); r = Object.assign({}, r, { svg: r.svg + tamponSvg(pos.echelle ? Object.assign({}, card.tampon, { echelle: pos.echelle }) : card.tampon, p, pos.x, pos.y, ctx) }); }
+  if (card.tampon && card.tampon.modele) { const pos = placeTampon(card, r); r = Object.assign({}, r, { svg: r.svg + tamponSvg(Object.assign({}, card.tampon, pos.echelle && card.tampon.echelle == null ? { echelle: pos.echelle } : {}, pos.miroir ? { miroir: true } : {}), p, pos.x, pos.y, ctx) }); }
   return r;
 }
 

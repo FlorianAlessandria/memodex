@@ -85,9 +85,9 @@ body[data-vue=atelier] #vAtelier{display:grid}
 /* peu commune : la bordure argent s'allume ; un reflet blanc glisse sur le cadre seulement */
 .c3[data-r=peu-commune] .c3-cf{mix-blend-mode:overlay;opacity:calc(.35 + var(--o) * .65);-webkit-mask:linear-gradient(#000 0 0),linear-gradient(#000 0 0) 50% 50%/91.3% 93.75% no-repeat;-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0),linear-gradient(#000 0 0) 50% 50%/91.3% 93.75% no-repeat;mask-composite:exclude}
 .c3[data-r=peu-commune] .c3-foil{background-image:linear-gradient(115deg,transparent 28%,rgba(255,255,255,.9) 44%,#fff 50%,rgba(255,255,255,.9) 56%,transparent 72%);background-size:200% 200%}
-/* rare : un reflet doré balaie toute la carte */
-.c3[data-r=rare] .c3-cf{mix-blend-mode:overlay;opacity:calc(.45 + var(--o) * .55)}
-.c3[data-r=rare] .c3-foil{background-image:linear-gradient(115deg,transparent 32%,rgba(120,80,0,.2) 40%,rgba(255,224,140,.95) 47%,rgba(255,246,214,.8) 50%,rgba(120,80,0,.16) 57%,transparent 64%);background-size:200% 200%}
+/* rare : un reflet or champagne, doux, balaie toute la carte (plus discret que la Holo) */
+.c3[data-r=rare] .c3-cf{mix-blend-mode:overlay;opacity:calc(.3 + var(--o) * .45)}
+.c3[data-r=rare] .c3-foil{background-image:linear-gradient(115deg,transparent 34%,rgba(120,90,30,.12) 41%,rgba(246,228,182,.8) 47%,rgba(255,248,230,.7) 50%,rgba(120,90,30,.1) 57%,transparent 62%);background-size:200% 200%}
 /* holo : seule la photo devient holographique (arc-en-ciel et paillettes) ; sa place vient du dessin */
 .c3[data-r=holo] .c3-cf,.c3[data-r=holo] .c3-cp{-webkit-mask:linear-gradient(#000 0 0) var(--fpx,0%) var(--fpy,0%)/var(--fw,100%) var(--fh,100%) no-repeat;mask:linear-gradient(#000 0 0) var(--fpx,0%) var(--fpy,0%)/var(--fw,100%) var(--fh,100%) no-repeat}
 .c3[data-r=holo] .c3-cf{mix-blend-mode:color;opacity:calc(.1 + var(--o) * .2)}
@@ -240,7 +240,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 /* lueurs : préparées une fois, on ne fait varier que leur opacité */
 .o-lueur{position:absolute;inset:0;border-radius:6.35%/4.55%;opacity:0;transition:opacity .45s ease;will-change:opacity;pointer-events:none}
 .o-carte[data-r=peu-commune] .o-lueur{box-shadow:0 0 22px 5px rgba(235,240,248,.75)}
-.o-carte[data-r=rare] .o-lueur{box-shadow:0 0 26px 6px rgba(255,226,150,.8)}
+.o-carte[data-r=rare] .o-lueur{box-shadow:0 0 24px 5px rgba(242,226,184,.7)}
 .o-carte[data-r=holo] .o-lueur{box-shadow:0 0 28px 8px rgba(140,220,255,.8),0 0 72px 26px rgba(255,120,200,.42)}
 .o-carte[data-r=full-art] .o-lueur{box-shadow:0 0 30px 10px rgba(255,255,255,.9),0 0 84px 30px rgba(214,196,255,.5)}
 .o-carte[data-r=secrete] .o-lueur{box-shadow:0 0 30px 10px rgba(255,150,215,.85),0 0 64px 24px rgba(120,220,255,.6),0 0 120px 44px rgba(255,230,140,.45)}
@@ -465,6 +465,8 @@ a.btn{text-decoration:none;display:inline-block}
 /* la fenêtre de l'image : on la déplace au doigt ou à la souris, on zoome en pinçant ou à la molette */
 #zoneImage{position:absolute;z-index:3;cursor:grab;touch-action:none;border-radius:2px}
 #zoneImage:active{cursor:grabbing}
+#zoneTampon{position:absolute;z-index:4;cursor:move;touch-action:none;border-radius:50%}
+#zoneTampon:active{cursor:grabbing}
 #apercu.fondperdu{aspect-ratio:552/752}
 #apercu .c3-svg svg{filter:drop-shadow(0 10px 20px rgba(40,30,10,.28))}
 #apercu.fondperdu .c3-fx,#apercu.fondperdu .c3-etoiles{inset:3.19% 4.35%;width:auto;height:auto}
@@ -525,6 +527,8 @@ dialog .actions .spacer{flex:1}
 .champ-tete>span{font-size:12px;font-weight:800;color:var(--doux)}
 .auto-case{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--nuit);cursor:pointer}
 .auto-case input{margin:0;width:15px;height:15px;accent-color:#22305A}
+#form input[type=range]{width:100%;accent-color:var(--nuit);margin:6px 0 2px}
+.reglages-tampon .champ{flex:1}
 .champ input:disabled{background:#F3F0E9;color:#7A6E5A;border-style:dashed}
 .dc-centres{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .dc-centre{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 16px 8px;border:2px solid transparent;border-radius:12px;background:#fff;box-shadow:0 0 0 1px var(--ligne);font-weight:800;font-size:12.5px;color:var(--doux)}
@@ -657,7 +661,7 @@ dialog .actions .spacer{flex:1}
   #apercu.mini .c3-in{box-shadow:0 10px 26px rgba(20,15,5,.5),0 0 0 2px #fff}
   #apercu.mini.alerte .c3-in{box-shadow:0 10px 26px rgba(20,15,5,.5),0 0 0 3px var(--err)}
   #apercu.grand{position:fixed;left:50%;top:50%;width:min(88vw,calc(80dvh * 504 / 704));translate:-50% -50%;z-index:61;animation:grand-in .25s cubic-bezier(.2,.8,.2,1)}
-  #apercu.mini #zoneImage,#apercu.grand #zoneImage{display:none}
+  #apercu.mini #zoneImage,#apercu.grand #zoneImage,#apercu.mini #zoneTampon,#apercu.grand #zoneTampon{display:none}
   @keyframes mini-in{from{opacity:0;transform:scale(.8)}}
   @keyframes grand-in{from{opacity:.4;transform:scale(.6)}}
   /* la fenêtre de collection prend tout l'écran : l'aperçu en haut, le formulaire, les boutons en bas */
@@ -836,7 +840,7 @@ dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
       </div>
       <div id="grille" hidden></div>
       <div class="aide grilleAide">Clique une carte pour la modifier à droite. Double-clique pour l'ouvrir en grand.</div>
-      <div class="apercu-place" id="apercuPlace"><div id="apercu" class="c3" data-r=""><div class="c3-in"><div class="c3-svg" id="zoneSvg"></div></div><div id="zoneImage" hidden></div></div></div>
+      <div class="apercu-place" id="apercuPlace"><div id="apercu" class="c3" data-r=""><div class="c3-in"><div class="c3-svg" id="zoneSvg"></div></div><div id="zoneImage" hidden></div><div id="zoneTampon" hidden></div></div></div>
       <div id="avert"></div>
       <div class="aide" id="aideImage"></div>
     </section>

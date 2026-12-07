@@ -604,7 +604,13 @@ function rendreApercu() {
   const f = fenetreImage(), avecImage = !!(card && card.categorie !== 'citation' && card.image && card.image.data && f), zi = $('#zoneImage');
   zi.hidden = !avecImage;
   if (avecImage) { const b = fp ? 24 : 0, W = 504 + 2 * b, H = 704 + 2 * b; Object.assign(zi.style, { left: (f.x + b) / W * 100 + '%', top: (f.y + b) / H * 100 + '%', width: f.w / W * 100 + '%', height: f.h / H * 100 + '%' }); }
-  $('#aideImage').textContent = avecImage ? (matchMedia('(pointer: coarse)').matches ? 'Glisse l’image du doigt pour la déplacer, pince pour zoomer.' : 'Glisse l’image pour la déplacer, molette pour zoomer.') : '';
+  const doigt = matchMedia('(pointer: coarse)').matches, avecTampon = !!(card && vue === 'recto' && mode === 'une' && card.tampon && card.tampon.modele);
+  // la zone du tampon, qu'on attrape au doigt sans faire défiler la page
+  const tz = $('#zoneTampon'), td = avecTampon ? tamponApercu() : null;
+  tz.hidden = !td;
+  if (td) { const b = fp ? 24 : 0, W = 504 + 2 * b, H = 704 + 2 * b, r = Math.max(36, td.r); Object.assign(tz.style, { left: (td.x - r + b) / W * 100 + '%', top: (td.y - r + b) / H * 100 + '%', width: 2 * r / W * 100 + '%', height: 2 * r / H * 100 + '%' }); }
+  $('#aideImage').textContent = [avecImage ? (doigt ? 'Glisse l’image du doigt pour la déplacer, pince pour zoomer.' : 'Glisse l’image pour la déplacer, molette pour zoomer.') : '', avecTampon ? (doigt ? 'Glisse le tampon pour le placer, pince-le ou tourne-le à deux doigts.' : 'Glisse le tampon pour le placer, molette sur le tampon pour sa taille (Maj + molette : son angle).') : ''].filter(Boolean).join(' ');
+  majReglagesTampon();
 }
 let rafPending = false;
 function majApercu() {
@@ -654,20 +660,70 @@ $('#grille').addEventListener('click', e => { const b = e.target.closest('.vigne
 $('#grille').addEventListener('dblclick', e => { const b = e.target.closest('.vignette'); if (!b) return; S.courant.carte = b.dataset.id; mode = 'une'; vue = 'recto'; majMode(); majVue(); rendreForm(); majApercu(); });
 
 // Glisser / zoomer l'image dans l'aperçu : à la souris (glisser, molette) ou au doigt
-// (glisser, pincer à deux doigts).
+// (glisser, pincer à deux doigts). Le tampon passe avant la photo : on l'attrape pour le
+// déplacer ; à deux doigts on le pince (taille) et on le tourne ; à la souris, la molette
+// sur le tampon change sa taille, Maj + molette son angle.
+const TAMPON_ZONE = { x0: 92, x1: 412, y0: 92, y1: 612 }, TAMPON_ECHELLE = [0.6, 1.6], TAMPON_ANGLE = [-90, 90];
+const entre = (v, a, b) => Math.min(b, Math.max(a, v));
+// Le tampon tel qu'il est dessiné dans l'aperçu : centre, rayon, taille, angle.
+function tamponApercu() {
+  const g = document.querySelector('#zoneSvg [data-tampon]'); if (!g) return null;
+  const [x, y, r, e, a] = g.getAttribute('data-tampon').split(' ').map(Number);
+  return { x, y, r, e, a };
+}
+const tamponModifie = t => !!(t && (t.pos || t.echelle != null || t.angle != null));
+// Les réglages du tampon (formulaire) suivent l'aperçu : taille et angle réels, bouton « Placement auto ».
+function majReglagesTampon() {
+  const card = carteCourante(), t = card && card.tampon; if (!t || !t.modele) return;
+  const ta = $('#tamponTaille'), an = $('#tamponAngle'), au = $('#tamponAuto'), d = tamponApercu();
+  if (ta) ta.value = t.echelle != null ? t.echelle : d ? d.e : 1.12;
+  if (an) an.value = t.angle != null ? t.angle : d ? d.a : -14;
+  if (au) au.disabled = !tamponModifie(t);
+}
 (function () {
   const ap = $('#apercu');
   const doigts = new Map();
-  let drag = null, pince = null;
+  let drag = null, pince = null, tp = null;
   const pt = e => { const svg = ap.querySelector('#zoneSvg svg'); if (!svg) return null; const m = svg.getScreenCTM(); if (!m) return null; const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(m.inverse()); };
   const dans = (q, f) => q && f && q.x >= f.x && q.x <= f.x + f.w && q.y >= f.y && q.y <= f.y + f.h;
   const active = () => { const c = carteCourante(); return c && c.categorie !== 'citation' && c.image && c.image.data && fenetreImage() ? c : null; };
   const reduit = () => ap.classList.contains('mini') || ap.classList.contains('grand');
   const depart = (card, q) => ({ q, ox: card.image.ox || 0, oy: card.image.oy || 0, f: fenetreImage() });
+  // le tampon sous le pointeur (vue recto, une carte)
+  const tamponSous = q => {
+    const c = carteCourante();
+    if (!q || vue !== 'recto' || mode !== 'une' || !c || !c.tampon || !c.tampon.modele) return null;
+    const t = tamponApercu();
+    return t && Math.hypot(q.x - t.x, q.y - t.y) <= Math.max(36, t.r) ? t : null;
+  };
+  // (re)part de la position actuelle du tampon et des doigts posés
+  const departTampon = () => {
+    const t = tp.card.tampon, pts = [...doigts.values()];
+    Object.assign(tp, { x0: t.pos.x, y0: t.pos.y, e0: t.echelle, a0: t.angle, c0: pts[0], d0: null });
+    if (pts.length >= 2) { const [a, b] = pts; Object.assign(tp, { c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, r0: Math.atan2(b.y - a.y, b.x - a.x) }); }
+  };
   ap.addEventListener('pointerdown', e => {
     if (reduit()) return;
-    const card = active(); if (!card) return;
     const q = pt(e);
+    let t;
+    if (tp || (!doigts.size && (t = tamponSous(q)))) {
+      if (doigts.size >= 2) return;
+      if (!tp) {
+        const c = carteCourante();
+        // on fige la place, la taille et l'angle du moment : le geste part de ce qu'on voit
+        c.tampon.pos = { x: t.x, y: t.y };
+        if (c.tampon.echelle == null) c.tampon.echelle = t.e;
+        if (c.tampon.angle == null) c.tampon.angle = t.a;
+        tp = { card: c };
+      }
+      doigts.set(e.pointerId, q);
+      try { ap.setPointerCapture(e.pointerId); } catch (err) { /* rien */ }
+      e.preventDefault();
+      glisseImage = true; relacher(ap);
+      departTampon(); ap.style.cursor = 'grabbing';
+      return;
+    }
+    const card = active(); if (!card) return;
     if (!doigts.size && !dans(q, fenetreImage())) return;
     if (doigts.size >= 2) return;
     doigts.set(e.pointerId, q);
@@ -678,8 +734,27 @@ $('#grille').addEventListener('dblclick', e => { const b = e.target.closest('.vi
     else { const [a, b] = [...doigts.values()]; pince = Object.assign(depart(card, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: card.image.zoom || 1 }); drag = null; }
   });
   ap.addEventListener('pointermove', e => {
+    if (tp && doigts.has(e.pointerId)) {
+      const q = pt(e); if (!q) return;
+      doigts.set(e.pointerId, q);
+      const t = tp.card.tampon, pts = [...doigts.values()];
+      let c = pts[0];
+      if (tp.d0 && pts.length >= 2) {
+        const [a, b] = pts; c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        t.echelle = +entre(tp.e0 * (Math.hypot(a.x - b.x, a.y - b.y) || 1) / tp.d0, ...TAMPON_ECHELLE).toFixed(2);
+        let da = (Math.atan2(b.y - a.y, b.x - a.x) - tp.r0) * 180 / Math.PI;
+        da = ((da + 540) % 360) - 180;
+        t.angle = Math.round(entre(tp.a0 + da, ...TAMPON_ANGLE));
+      }
+      t.pos = { x: Math.round(entre(tp.x0 + c.x - tp.c0.x, TAMPON_ZONE.x0, TAMPON_ZONE.x1)), y: Math.round(entre(tp.y0 + c.y - tp.c0.y, TAMPON_ZONE.y0, TAMPON_ZONE.y1)) };
+      majApercu(); majReglagesTampon();
+      return;
+    }
     const card = active();
-    if (!doigts.has(e.pointerId)) { if (e.pointerType === 'mouse' && !reduit()) ap.style.cursor = card && dans(pt(e), fenetreImage()) ? 'grab' : ''; return; }
+    if (!doigts.has(e.pointerId)) {
+      if (e.pointerType === 'mouse' && !reduit()) { const q = pt(e); ap.style.cursor = tamponSous(q) ? 'move' : card && dans(q, fenetreImage()) ? 'grab' : ''; }
+      return;
+    }
     const q = pt(e); if (!card || !q) return;
     doigts.set(e.pointerId, q);
     if (pince && doigts.size >= 2) {
@@ -696,6 +771,11 @@ $('#grille').addEventListener('dblclick', e => { const b = e.target.closest('.vi
   });
   const fin = e => {
     if (!doigts.delete(e.pointerId)) return;
+    if (tp) {
+      if (doigts.size) { departTampon(); return; }
+      tp = null; glisseImage = false; ap.style.cursor = ''; majReglagesTampon(); sauver();
+      return;
+    }
     const card = active();
     if (doigts.size === 1 && card) { pince = null; drag = depart(card, [...doigts.values()][0]); return; }
     if (!doigts.size) { drag = null; pince = null; glisseImage = false; ap.style.cursor = ''; sauver(); }
@@ -703,7 +783,17 @@ $('#grille').addEventListener('dblclick', e => { const b = e.target.closest('.vi
   ap.addEventListener('pointerup', fin); ap.addEventListener('pointercancel', fin);
   ap.addEventListener('wheel', e => {
     if (reduit()) return;
-    const card = active(); if (!card || !dans(pt(e), fenetreImage())) return;
+    const q = pt(e), sous = tamponSous(q);
+    if (sous) {
+      e.preventDefault();
+      const t = carteCourante().tampon, d = e.deltaY || e.deltaX;
+      if (!d) return;
+      if (e.shiftKey) t.angle = Math.round(entre((t.angle != null ? t.angle : sous.a) + (d < 0 ? 3 : -3), ...TAMPON_ANGLE));
+      else t.echelle = +entre((t.echelle != null ? t.echelle : sous.e) * (d < 0 ? 1.05 : 1 / 1.05), ...TAMPON_ECHELLE).toFixed(2);
+      majApercu(); majReglagesTampon(); sauver();
+      return;
+    }
+    const card = active(); if (!card || !dans(q, fenetreImage())) return;
     e.preventDefault();
     card.image.zoom = Math.min(6, Math.max(1, (card.image.zoom || 1) * (e.deltaY < 0 ? 1.06 : 1 / 1.06)));
     const z = $('#zoomImage'); if (z) z.value = card.image.zoom;
@@ -1126,14 +1216,27 @@ function blocFinitions(card) {
     if ((t.forme || 'rond') === 'rond') h += `<div class="ligne">${champ('Texte du haut', 'tampon.haut', { ph: 'Ex. MÉMODEX · NOËL' })}${champ('Texte du bas', 'tampon.bas', { ph: 'Ex. ★ 2026 ★' })}</div>`;
     h += '<div class="petit">{annee}, {mois} et {jour} se remplacent tout seuls.</div>';
   }
+  if (t.modele) {
+    // place, taille et angle : on le glisse sur l'aperçu ; les curseurs règlent taille et angle
+    h += `<div class="ligne reglages-tampon"><label class="champ"><span>Taille du tampon</span><input type="range" id="tamponTaille" min="${TAMPON_ECHELLE[0]}" max="${TAMPON_ECHELLE[1]}" step="0.01" value="${t.echelle != null ? t.echelle : 1.12}"></label><label class="champ"><span>Angle</span><input type="range" id="tamponAngle" min="${TAMPON_ANGLE[0]}" max="${TAMPON_ANGLE[1]}" step="1" value="${t.angle != null ? t.angle : -14}"></label></div>`;
+    h += `<div class="ligne"><button type="button" class="btn" id="tamponAuto"${tamponModifie(t) ? '' : ' disabled'}>Placement auto</button><span class="petit" style="align-self:center">Glisse le tampon sur l’aperçu pour le placer où tu veux.</span></div>`;
+  }
   if (cat !== 'theme' && cat !== 'citation') {
     if (pano) h += `<div class="pano-etat"><b>Panorama · carte ${pano.part + 1} sur ${pano.total}</b><span class="petit">La photo et son cadrage sont partagés par les ${pano.total} cartes, rangées côte à côte sur une ligne du classeur.</span><button type="button" class="btn" data-pano="0">Défaire le panorama</button></div>`;
     else h += `<div class="champ"><span>Panorama : une photo en largeur sur plusieurs cartes</span><div class="ligne"><button type="button" class="btn" data-pano="2">Sur 2 cartes</button><button type="button" class="btn" data-pano="3">Sur 3 cartes</button></div></div>`;
   }
   return h + '</fieldset>';
 }
+$('#form').addEventListener('input', e => {
+  const id = e.target.id; if (id !== 'tamponTaille' && id !== 'tamponAngle') return;
+  const card = carteCourante(); if (!card || !card.tampon) return;
+  if (id === 'tamponTaille') card.tampon.echelle = +e.target.value; else card.tampon.angle = +e.target.value;
+  const au = $('#tamponAuto'); if (au) au.disabled = false;
+  majApercu(); sauver();
+});
 $('#form').addEventListener('click', e => {
   const card = carteCourante(); if (!card) return;
+  if (e.target.closest('#tamponAuto') && card.tampon) { delete card.tampon.pos; delete card.tampon.echelle; delete card.tampon.angle; rendreForm(); majApercu(); sauver(); return; }
   const r = e.target.closest('[data-rar]');
   if (r) { card.rarete = r.dataset.rar; rendreForm(); majApercu(); sauver(); return; }
   const pa = e.target.closest('[data-pano]');
