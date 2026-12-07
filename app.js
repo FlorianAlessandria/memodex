@@ -152,7 +152,7 @@ function nouvelleCarte(cat) {
 // Garnit un tableau de capacités incomplet (anciennes cartes)
 function completer(card) { if (card.categorie === 'moment') { card.capacites = card.capacites || []; while (card.capacites.length < 2) card.capacites.push({ cout: [], nom: '', valeur: '', texte: '' }); } }
 const titreCarte = c => (c.categorie === 'theme' ? 'Thème ' + (M.TH[c.theme] || M.THEMES[0]).nom : (c.nom || 'Sans nom'));
-const estRare = c => ['holo', 'full-art', 'secrete'].includes(c.rarete);
+const estRare = c => ['holo', 'full-art', 'illustration', 'illustration-speciale', 'gravure', 'secrete'].includes(c.rarete);
 
 // ================= Enregistrement (IndexedDB) =================
 // Le texte des cartes est dans « kv/etat ». Chaque image est enregistrée à part, dans « img »,
@@ -231,6 +231,7 @@ function cartesUtiles(serie) {
 }
 let saveTimer = null, ecriture = Promise.resolve();
 function sauver() {
+  { const c = S.courant && carteCourante(); if (c && panoDe(c)) propagerImage(c); }
   if (!DB.db) { $('#etat').textContent = 'Enregistrement indisponible'; return; }
   $('#etat').textContent = 'Enregistrement…'; clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { ecriture = ecriture.then(ecrire); }, 400);
@@ -264,7 +265,7 @@ $('#toastAction').addEventListener('click', () => { const f = toastFn; $('#toast
 // ================= Contexte de rendu =================
 function ctxPour(card, p) {
   const serie = serieDe(card.id) || serieCourante();
-  const ctx = { p: p || 'c', numero: serie ? (numerosDe(serie)[card.id] || '') : '', symbole: serie ? symboleDe(serie) : null, mois: serie && serie.mois };
+  const ctx = { p: p || 'c', numero: serie ? (numerosDe(serie)[card.id] || '') : '', symbole: serie ? symboleDe(serie) : null, mois: serie && serie.mois, annee: serie && (serie.annee || +(serie.date || '').slice(0, 4) || null) };
   if (card.categorie === 'moment' && card.stade !== 'base') {
     const src = card.evolueDe && S.cartes[card.evolueDe];
     ctx.vignette = src ? { image: src.image, nom: src.nom } : { image: null, nom: card.evolueDeNom || '' };
@@ -320,8 +321,18 @@ const svgSymbole = (sym, taille) => `<svg class="symb" viewBox="0 0 24 24" width
 // sous la souris ou le doigt, avec un très léger reflet de carton. Seules les cartes spéciales brillent : rare (reflet de lumière), holo (arc-en-ciel nacré
 // et paillettes), full art (dorure texturée), secrète (or et étoiles qui scintillent),
 // promo (reflets pastel étoilés).
-const rareteFx = c => (!c ? '' : ['holo', 'full-art', 'secrete'].includes(c.rarete) ? c.rarete : c.promo ? 'promo' : c.rarete === 'rare' ? 'rare' : '');
-const NOMS_FX = { rare: 'Rare', holo: 'Holo', 'full-art': 'Full art', secrete: 'Carte secrète !', promo: 'Promo' };
+const rareteFx = c => {
+  if (!c) return '';
+  const pleineFx = ['full-art'].concat(M.RARETES_PLEINES).includes(c.rarete) || (c.panorama && c.panorama.total > 1);
+  if (c.reverse && !pleineFx && c.categorie !== 'citation') return 'reverse';
+  if (c.rarete === 'gravure') return c.metal === 'argent' ? 'gravure-argent' : c.metal === 'arc' ? 'gravure-arc' : 'gravure';
+  if (c.rarete === 'illustration-speciale') return 'speciale';
+  if (['holo', 'full-art', 'illustration', 'secrete'].includes(c.rarete)) return c.rarete;
+  return c.promo ? 'promo' : c.rarete === 'rare' ? 'rare' : '';
+};
+// la zone de la photo (le reverse brille partout sauf sur elle) : m = moment, a = atout, t = carte thème
+const fenDe = c => (!c ? '' : c.categorie === 'moment' ? 'm' : c.categorie === 'theme' ? 't' : 'a');
+const NOMS_FX = { rare: 'Rare', holo: 'Holo', 'full-art': 'Full art gravé', secrete: 'Carte secrète !', promo: 'Promo' };
 const ETOILES_SVG = (() => {
   let s = '', g = 11;
   const alea = () => { g = (g * 9301 + 49297) % 233280; return g / 233280; };
@@ -335,18 +346,19 @@ const ETOILES_SVG = (() => {
 function couchesFx(r) {
   if (!r) return '<div class="c3-fx c3-cadre c3-cc"><div class="c3-carton"></div></div>';   // carte simple : un léger reflet de carton
   let h = '<div class="c3-fx c3-cadre c3-cf"><div class="c3-foil"></div></div>';
-  if (r === 'holo' || r === 'full-art' || r === 'secrete') h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';
-  if (r === 'secrete' || r === 'promo') h += ETOILES_SVG;
+  if (['holo', 'full-art', 'secrete', 'illustration', 'speciale', 'gravure', 'gravure-argent', 'gravure-arc', 'reverse'].includes(r)) h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';
+  if (r === 'secrete' || r === 'promo' || r === 'speciale') h += ETOILES_SVG;
   return h;
 }
 // Une carte vivante. svg peut être vide : il sera mis plus tard dans .c3-svg.
 function htmlCarte(c, svg, o) {
   o = o || {};
   const r = o.r != null ? o.r : rareteFx(c);
-  return `<div class="c3${o.vivant ? ' vivant' : ''}${o.cls ? ' ' + o.cls : ''}" data-r="${r}"${c ? ` data-id="${esc(c.id)}"` : ''}${o.attrs || ''}><div class="c3-in"><div class="c3-svg">${svg || ''}</div>${couchesFx(r)}</div></div>`;
+  return `<div class="c3${o.vivant ? ' vivant' : ''}${o.cls ? ' ' + o.cls : ''}" data-r="${r}" data-fen="${fenDe(c)}"${c ? ` data-id="${esc(c.id)}"` : ''}${o.attrs || ''}><div class="c3-in"><div class="c3-svg">${svg || ''}</div>${couchesFx(r)}</div></div>`;
 }
 // Change la rareté affichée d'une carte vivante (atelier).
-function majFx(el, r) {
+function majFx(el, r, c) {
+  if (c !== undefined) el.dataset.fen = fenDe(c);
   if (el.dataset.r === r) return;
   el.dataset.r = r;
   const inn = el.querySelector('.c3-in');
@@ -378,7 +390,7 @@ const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); i
 // Le calque de lumière, agrandi, balaie la carte d'un bord à l'autre comme sous la souris ; les
 // paillettes restent fixes et brillent plus quand la carte penche.
 // (% du calque agrandi ; toujours une marge, pour que son bord n'entre jamais dans la carte)
-const BALAYAGE = { rare: 24, 'full-art': 24, secrete: 24, promo: 24, holo: 14, '': 18 };
+const BALAYAGE = { rare: 24, 'full-art': 24, secrete: 14, promo: 24, holo: 14, illustration: 24, speciale: 24, gravure: 24, 'gravure-argent': 24, 'gravure-arc': 14, reverse: 14, '': 18 };
 const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton')], pail: el.querySelector('.c3-cp') });
 function inclinerVite(el, x, y, force) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;
@@ -550,7 +562,7 @@ function rendreApercu() {
   const r = svgCarte(card || {}, { bleed: fp ? 24 : 0, arrondi: !fp, verso: vue === 'verso', p: 'ap' });
   fenCourante = r.fen;
   zone.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.vb}">${r.svg}${fp ? '<rect x="0" y="0" width="504" height="704" rx="32" fill="none" stroke="#C0392B" stroke-width="1.5" stroke-dasharray="6 5"/>' : ''}</svg>`;
-  majFx(ap, vue === 'recto' ? rareteFx(card) : '');
+  majFx(ap, vue === 'recto' ? rareteFx(card) : '', card);
   const w = vue === 'recto' ? r.warn : [];
   $('#avert').textContent = w.length ? 'Texte trop long : ' + [...new Set(w)].map(k => LIBELLES[k] || k).join(', ') + '. Raccourcis-le, il est déjà à la taille minimale.' : '';
   ap.classList.toggle('alerte', w.length > 0);
@@ -707,6 +719,7 @@ function supprimerCartes(ids) {
     a.cartes[id] = S.cartes[id]; delete S.cartes[id]; sel.delete(id);
   });
   serie.cartes = serie.cartes.filter(id => !ids.includes(id));
+  placerPanoramas(serie);
   if (ids.includes(S.courant.carte)) S.courant.carte = serie.cartes[Math.min(premier, serie.cartes.length - 1)] || null;
   toast(ids.length > 1 ? `${ids.length} cartes supprimées` : 'Carte supprimée', 'Annuler', () => {
     if (!S.series[a.cle]) return;
@@ -723,7 +736,7 @@ $('#selTout').addEventListener('change', e => { sel.clear(); if (e.target.checke
 $('#btnSupprSel').addEventListener('click', () => supprimerCartes([...sel]));
 function dupliquer(id) {
   const serie = serieCourante(); if (!serie || !S.cartes[id]) return;
-  const c = clone(S.cartes[id]); c.id = uid(); S.cartes[c.id] = c;
+  const c = clone(S.cartes[id]); c.id = uid(); c.panorama = null; S.cartes[c.id] = c;
   serie.cartes.splice(serie.cartes.indexOf(id) + 1, 0, c.id); S.courant.carte = c.id;
 }
 $('#cartes').addEventListener('click', e => {
@@ -732,10 +745,12 @@ $('#cartes').addEventListener('click', e => {
   if (e.target.classList.contains('selc')) { if (e.target.checked) sel.add(id); else sel.delete(id); majBarre(serie.cartes.length); return; }
   const act = e.target.dataset && e.target.dataset.act;
   if (act === 'suppr') { supprimerCartes([id]); return; }
-  if (act === 'haut' && i > 0) { serie.cartes.splice(i, 1); serie.cartes.splice(i - 1, 0, id); }
+  if ((act === 'haut' || act === 'bas') && panoDe(S.cartes[id])) deplacerPanorama(S.cartes[id], act === 'haut' ? -1 : 1);
+  else if (act === 'haut' && i > 0) { serie.cartes.splice(i, 1); serie.cartes.splice(i - 1, 0, id); }
   else if (act === 'bas' && i < serie.cartes.length - 1) { serie.cartes.splice(i, 1); serie.cartes.splice(i + 1, 0, id); }
   else if (act === 'dupl') { dupliquer(id); majSousBarre(); rendreForm(); }
   else if (!act) { S.courant.carte = id; vue = 'recto'; majVue(); rendreForm(); if (estMobile()) ongletAtelier('carte'); }
+  if (act) placerPanoramas(serie);
   majApercu(); sauver();
 });
 // Glisser-déposer pour réordonner
@@ -748,18 +763,12 @@ $('#cartes').addEventListener('click', e => {
   el.addEventListener('drop', e => {
     const it = e.target.closest('.carte-item'); if (!src || !it) return; e.preventDefault();
     const cible = it.dataset.id, l = serieCourante().cartes;
-    if (cible !== src) { l.splice(l.indexOf(src), 1); l.splice(l.indexOf(cible) + (moitie(it, e) ? 1 : 0), 0, src); majApercu(); sauver(); }
+    if (cible !== src) { l.splice(l.indexOf(src), 1); l.splice(l.indexOf(cible) + (moitie(it, e) ? 1 : 0), 0, src); placerPanoramas(serieCourante()); majApercu(); sauver(); }
     src = null; nettoyer();
   });
   el.addEventListener('dragend', () => { src = null; nettoyer(); });
 })();
-$('#btnAjouter').addEventListener('click', () => {
-  const serie = serieCourante(); if (!serie) return;
-  const c = nouvelleCarte($('#selNouvelle').value);
-  S.cartes[c.id] = c; serie.cartes.push(c.id); S.courant.carte = c.id; vue = 'recto'; majVue();
-  majSousBarre(); rendreForm(); majApercu(); sauver();
-  if (estMobile()) ongletAtelier('carte');
-});
+$('#btnAjouter').addEventListener('click', () => ouvrirNouvelle());
 $('#btnThemes').addEventListener('click', () => {
   const serie = serieCourante(); if (!serie) return;
   const deja = new Set(cartesDe(serie).filter(c => c.categorie === 'theme').map(c => c.theme));
@@ -794,9 +803,9 @@ function editeurCout(i) {
   const card = carteCourante(); const cout = (card.capacites[i] && card.capacites[i].cout) || [];
   return `<div class="champ"><span>Coût (clique un badge pour l’ajouter, sur le coût pour l’enlever)</span><div class="cout" data-cout="${i}">${cout.length ? cout.map((tid, j) => `<button type="button" data-suppr="${j}" title="Enlever" aria-label="Enlever ${M.TH[tid] ? M.TH[tid].nom : ''}">${badgeSvg(M.TH[tid] || M.TH.quotidien, 26)}</button>`).join('') : '<span class="vide2">aucun coût</span>'}</div><div class="themes" data-ajcout="${i}">${M.THEMES.map(t => `<button type="button" data-val="${t.id}" title="Ajouter ${t.nom}" aria-label="Ajouter ${t.nom}">${badgeSvg(t, 24)}</button>`).join('')}</div></div>`;
 }
-const pleine = card => card.rarete === 'full-art' || card.rarete === 'secrete';
+const pleine = card => ['full-art'].concat(M.RARETES_PLEINES).includes(card.rarete) || !!panoDe(card);
 function caseAgrandir(card, quoi) {
-  if (pleine(card)) return `<div class="petit">En full art, ${quoi} occupe déjà toute la carte.</div>`;
+  if (pleine(card)) return `<div class="petit">Dans cette rareté, ${quoi} occupe déjà toute la carte.</div>`;
   return `<div style="margin-bottom:9px">${champ(`Agrandir ${quoi} quand le texte laisse de la place`, 'imageAuto', { type: 'check' })}</div>`;
 }
 function blocImage() {
@@ -812,7 +821,7 @@ function rendreForm() {
   const rareteOpts = M.RARETES.map(r => [r.id, r.nom]);
   let h = `<h2>${M.CATS[cat].atout ? 'Atout · ' : ''}${M.CATS[cat].nom}</h2>`;
   if (cat !== 'theme') {
-    h += `<fieldset><legend>Type</legend><div class="ligne">${champ('Rareté', 'rarete', { type: 'select', options: rareteOpts })}${cat === 'moment' ? champ('Stade', 'stade', { type: 'select', options: [['base', 'Base'], ['evolution-1', 'Évolution 1'], ['evolution-2', 'Évolution 2']] }) : ''}</div>`;
+    h += `<fieldset><legend>Type</legend>${blocRaretes(card)}${cat === 'moment' ? `<div class="ligne">${champ('Stade', 'stade', { type: 'select', options: [['base', 'Base'], ['evolution-1', 'Évolution 1'], ['evolution-2', 'Évolution 2']] })}</div>` : ''}`;
     h += `<div>${champ('Carte promo (numérotée à part, pour tout le classeur)', 'promo', { type: 'check' })}</div>`;
     if (cat === 'moment' && card.stade !== 'base') {
       const choix = [['', '— Autre (saisir le nom) —']];
@@ -821,16 +830,19 @@ function rendreForm() {
       if (!card.evolueDe) h += champ('Nom de la carte précédente', 'evolueDeNom', { warn: 'evolueDe' });
     }
     h += `</fieldset>`;
+    h += blocFinitions(card);
   }
   if (cat === 'moment' || cat === 'theme') h += `<fieldset><legend>Thème</legend>${pickerTheme('theme')}</fieldset>`;
   if (cat === 'theme') {
     h += `<fieldset><legend>Texte</legend>${champ('Devise (vide = devise du thème)', 'devise', { type: 'textarea', warn: 'devise', ph: (M.TH[card.theme] || M.THEMES[0]).devise })}</fieldset>`;
+    h += blocFinitions(card);
     el.innerHTML = h; return;
   }
   h += `<fieldset><legend>En-tête</legend><div class="ligne">${champ(cat === 'citation' ? 'Titre' : 'Nom', 'nom', { warn: 'nom' })}${cat === 'moment' ? `<div style="flex:0 0 90px">${champ('PS', 'ps')}</div>` : ''}${cat === 'personnage' ? `<div style="flex:0 0 110px">${champ('Apparitions', 'apparitions', { type: 'number', num: true, min: 1 })}</div>` : ''}</div>`;
   h += champ(cat === 'citation' ? 'Date et lieu' : 'Bandeau d’infos (date · lieu · durée)', 'infos', { warn: 'infos', ph: '8 nov. 2026 · Chez nous · Durée : 4 h' }) + `</fieldset>`;
   if (cat === 'citation') {
     h += `<fieldset><legend>Citation</legend>${champ('La phrase', 'citation.phrase', { type: 'textarea', rows: 3, warn: 'phrase' })}${caseAgrandir(card, 'la phrase')}${champ('Auteur', 'citation.auteur')}${champ('Contexte', 'citation.contexte', { type: 'textarea', warn: 'contexte' })}</fieldset>`;
+    if (pleine(card)) h += blocImage().replace('<legend>Image</legend>', '<legend>Image de fond (optionnelle)</legend>');
   } else h += blocImage();
   if (cat === 'moment') {
     h += `<fieldset><legend>Talent (optionnel)</legend>${champ('Afficher un talent', 'talent.actif', { type: 'check' })}${card.talent && card.talent.actif ? champ('Nom du talent', 'talent.nom', { warn: 'capacites' }) + champ('Texte du talent', 'talent.texte', { type: 'textarea', warn: 'capacites' }) : ''}</fieldset>`;
@@ -847,8 +859,9 @@ function rendreForm() {
   if (cat !== 'moment') h += `<fieldset><legend>Règle</legend>${M.CATS[cat].titreRegle ? champ('Titre de la règle (vide = titre par défaut)', 'titreRegle', { ph: M.CATS[cat].titreRegle }) : ''}${champ('Texte de la règle (vide = règle par défaut)', 'regle', { type: 'textarea', warn: 'regle', ph: M.CATS[cat].regle })}</fieldset>`;
   el.innerHTML = h;
   brancherImage();
+  remplirGalerie(card);
 }
-const STRUCTURE = new Set(['rarete', 'stade', 'promo', 'talent.actif', 'evolueDe']);
+const STRUCTURE = new Set(['rarete', 'stade', 'promo', 'talent.actif', 'evolueDe', 'metal', 'reverse', 'tampon.modele', 'tampon.forme']);
 $('#form').addEventListener('input', e => {
   const t = e.target, path = t.dataset.path; if (!path) return;
   const card = carteCourante(); if (!card) return;
@@ -956,6 +969,199 @@ let majMiniApercu = () => {};
   window.addEventListener('hashchange', () => { if (ap.classList.contains('grand')) reduire(); else majMiniApercu(); });
 })();
 
+// ================= Panoramas =================
+// Les cartes d'un panorama (2 ou 3) partagent une photo en largeur. Elles se suivent, dans l'ordre,
+// sur une seule ligne du classeur et de la feuille imprimée : 3 cartes = une ligne entière (poches
+// 1-2-3, 4-5-6 ou 7-8-9) ; 2 cartes = jamais à cheval sur deux lignes.
+const panoDe = c => (c && c.panorama && c.panorama.groupe && c.panorama.total > 1 ? c.panorama : null);
+function ordrePanoramas(ids) {
+  const pano = id => panoDe(S.cartes[id]);
+  const groupes = {};
+  ids.forEach(id => { const p = pano(id); if (p) (groupes[p.groupe] = groupes[p.groupe] || []).push(id); });
+  for (const g in groupes) groupes[g].sort((a, b) => pano(a).part - pano(b).part);
+  const reste = ids.slice(), out = []; let ok = true;
+  while (reste.length) {
+    const id = reste[0], p = pano(id);
+    if (!p) { out.push(reste.shift()); continue; }
+    const bloc = groupes[p.groupe];
+    bloc.forEach(x => reste.splice(reste.indexOf(x), 1));
+    const n = bloc.length, bon = c => (n >= 3 ? c === 0 : c !== 2);
+    // d'abord, on complète la ligne avec les cartes simples qui suivent
+    while (!bon(out.length % 3)) { const s = reste.findIndex(x => !pano(x)); if (s < 0) break; out.push(reste.splice(s, 1)[0]); }
+    if (!bon(out.length % 3)) {
+      // sinon, le panorama recule au début de la ligne, devant les cartes simples
+      const recul = n >= 3 ? out.length % 3 : 1, avant = out.slice(out.length - recul);
+      if (avant.every(x => !pano(x))) { out.splice(out.length - recul, recul); out.push(...bloc, ...avant); continue; }
+      ok = false;
+    }
+    out.push(...bloc);
+  }
+  return { ids: out, ok };
+}
+// Remet chaque panorama en ordre (numéros de morceau, nombre de cartes) puis replace les cartes.
+function placerPanoramas(serie) {
+  if (!serie) return true;
+  const groupes = {};
+  serie.cartes.forEach(id => { const c = S.cartes[id], p = c && c.panorama; if (p && p.groupe) (groupes[p.groupe] = groupes[p.groupe] || []).push(c); });
+  for (const g in groupes) {
+    const l = groupes[g].sort((a, b) => (a.panorama.part || 0) - (b.panorama.part || 0));
+    if (l.length < 2) { l.forEach(c => { c.panorama = null; }); continue; }
+    l.forEach((c, i) => { c.panorama = { groupe: g, part: i, total: l.length }; });
+  }
+  const r = ordrePanoramas(serie.cartes.filter(id => S.cartes[id]));
+  serie.cartes = r.ids;
+  return r.ok;
+}
+const membresPano = c => { const p = panoDe(c); if (!p) return []; const s = serieDe(c.id); return s ? cartesDe(s).filter(x => x.panorama && x.panorama.groupe === p.groupe) : []; };
+// La photo (et son cadrage) est la même pour toutes les cartes du panorama.
+function propagerImage(c) { membresPano(c).forEach(m => { if (m !== c) m.image = c.image; }); }
+function creerPanorama(c, n) {
+  const serie = serieCourante(); if (!serie || !c || c.categorie === 'theme') return;
+  const g = 'pa' + uid();
+  const rar = c.rarete;
+  c.panorama = { groupe: g, part: 0, total: n };
+  let apres = c.id;
+  for (let i = 1; i < n; i++) {
+    const m = nouvelleCarte(c.categorie === 'citation' ? 'moment' : c.categorie);
+    Object.assign(m, { theme: c.theme, rarete: rar, image: c.image, nom: (c.nom || 'Panorama') + ' ' + (i + 1), panorama: { groupe: g, part: i, total: n } });
+    if (m.categorie === 'moment') m.capacites = [{ cout: [c.theme || 'quotidien'], nom: 'Nouvelle capacité', valeur: '', texte: '' }, { cout: [], nom: '', valeur: '', texte: '' }];
+    S.cartes[m.id] = m; serie.cartes.splice(serie.cartes.indexOf(apres) + 1, 0, m.id); apres = m.id;
+  }
+  if (!placerPanoramas(serie)) toast('Pas assez de cartes pour aligner ce panorama sur une ligne : ajoute une carte ou déplace-le.');
+  else toast(`Panorama créé : ${n} cartes côte à côte, sur une ligne du classeur.`);
+}
+function defairePanorama(c) {
+  const p = panoDe(c); if (!p) return;
+  membresPano(c).forEach(m => { m.panorama = null; });
+  placerPanoramas(serieCourante());
+}
+// Déplacer une carte de panorama : tout le panorama bouge d'une ligne.
+function deplacerPanorama(c, sens) {
+  const serie = serieCourante(), membres = membresPano(c).map(m => m.id); if (!serie || !membres.length) return false;
+  const l = serie.cartes.filter(id => !membres.includes(id));
+  const debut = serie.cartes.indexOf(membres[0]);
+  const cible = Math.max(0, Math.min(l.length, debut + sens * 3));
+  l.splice(cible, 0, ...membres);
+  serie.cartes = l; placerPanoramas(serie);
+  return true;
+}
+
+// ================= Image d'exemple (aperçus des modèles) =================
+const IMG_EXEMPLE = (() => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 420" width="600" height="420"><defs><linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A3A6C"/><stop offset=".45" stop-color="#8A5C8E"/><stop offset=".7" stop-color="#E9886C"/><stop offset=".8" stop-color="#F8CF86"/></linearGradient><linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F3B57A"/><stop offset="1" stop-color="#2E2F63"/></linearGradient></defs><rect width="600" height="420" fill="url(#c)"/><circle cx="360" cy="300" r="46" fill="#FFF1C2"/><path d="M0 330 L90 250 L170 300 L260 220 L360 310 L450 240 L540 300 L600 270 V420 H0Z" fill="#6A4A7E"/><path d="M0 345 L120 300 L230 335 L330 290 L440 330 L600 300 V420 H0Z" fill="#4E3C6E"/><rect y="340" width="600" height="80" fill="url(#l)"/><path d="M0 352 Q80 335 160 355 V420 H0Z M470 360 Q540 330 600 335 V420 H470Z" fill="#26224A"/><path d="M40 360 L60 290 L80 360Z M75 362 L95 280 L115 362Z M500 365 L520 300 L540 365Z M540 365 L562 285 L584 365Z" fill="#1C1838"/><g fill="#FFF6E0"><circle cx="60" cy="40" r="2"/><circle cx="150" cy="80" r="1.6"/><circle cx="260" cy="30" r="2"/><circle cx="420" cy="60" r="1.6"/><circle cx="530" cy="35" r="2"/><circle cx="480" cy="120" r="1.4"/></g></svg>`;
+  return { id: 'exemple', data: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), w: 600, h: 420, zoom: 1, ox: 0, oy: 0, filtre: '' };
+})();
+const EXEMPLES = {
+  moment: { nom: 'Un beau moment', ps: '90', theme: 'grand-moment', infos: 'Le jour J · chez nous', petitePhrase: 'Celui-là, on le garde.',
+    capacites: [{ cout: ['grand-moment'], nom: 'Fou rire', valeur: '30', texte: 'Tout le monde rit, même le chat.' }, { cout: [], nom: '', valeur: '', texte: '' }] },
+  personnage: { nom: 'Quelqu’un de cher', effet1: 'Arrive toujours avec un gâteau.', effet2: '' },
+  objet: { nom: 'Un objet culte', effet1: 'Ne se prête jamais vraiment.', effet2: '' },
+  lieu: { nom: 'Un lieu à nous', effet1: 'Tant que ce lieu est en jeu, le temps s’arrête.', effet2: '' },
+  citation: { nom: 'La phrase du mois', citation: { phrase: 'On reste encore cinq minutes ?', auteur: 'Toi', contexte: '' } },
+  theme: {}
+};
+function carteExempleDe(cat, rarete, extra) {
+  const c = nouvelleCarte(cat);
+  Object.assign(c, EXEMPLES[cat] || {}, { id: 'ex-' + cat, image: cat === 'theme' ? null : IMG_EXEMPLE }, cat === 'theme' ? { theme: 'grand-moment' } : { rarete: rarete || 'commune' }, extra || {});
+  return c;
+}
+const svgExemple = (c, p, numero) => arrondir(p, M.renderCard(c, { p, numero: numero || 'EXEMPLE · 001/009', mois: new Date().getMonth() + 1 }).svg);
+
+// ================= Atelier : la rareté choisie en voyant la carte =================
+const RAR_COURTS = { commune: 'Commune', 'peu-commune': 'Peu commune', rare: 'Rare', holo: 'Holo', 'full-art': 'Full art gravé', illustration: 'Illustration', 'illustration-speciale': 'Illustr. spéciale', gravure: 'Gravure', secrete: 'Secrète' };
+function blocRaretes(card) {
+  return `<div class="champ"><span>Rareté — touche une carte pour l’essayer</span><div class="galerie-rar" id="galRar">${M.RARETES.map(r => `<button type="button" data-rar="${r.id}" class="${card.rarete === r.id ? 'on' : ''}"><span class="vig"></span><span class="nom">${RAR_COURTS[r.id] || r.nom}</span></button>`).join('')}</div></div>`;
+}
+let galJeton = 0;
+async function remplirGalerie(card) {
+  const el = $('#galRar'); if (!el) return;
+  const j = ++galJeton;
+  for (const b of el.querySelectorAll('button[data-rar]')) {
+    const c = Object.assign({}, card, { rarete: b.dataset.rar });
+    const svg = await svgVignette(c);
+    if (j !== galJeton) return;
+    b.querySelector('.vig').innerHTML = svg;
+  }
+  const on = el.querySelector('button.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+// Finitions : matière de la gravure, reverse, tampon, panorama, histoire.
+function blocFinitions(card) {
+  const cat = card.categorie, pl = pleine(card), pano = panoDe(card);
+  let h = '<fieldset><legend>Finitions</legend>';
+  if (card.rarete === 'gravure') h += champ('Matière de la gravure', 'metal', { type: 'select', options: Object.keys(M.METAUX).map(k => [k, M.METAUX[k].nom]) });
+  if (card.rarete === 'illustration-speciale') h += champ('Histoire (texte de l’Illustration spéciale)', 'histoire', { type: 'textarea', rows: 3, warn: 'histoire', ph: card.petitePhrase || card.effet1 || 'Ce qu’on veut se rappeler de ce moment.' });
+  if (!pl && cat !== 'citation') h += champ('Reverse : le fond brille, la photo reste mate', 'reverse', { type: 'select', options: [['', 'Non'], ['theme', cat === 'moment' || cat === 'theme' ? 'Oui, motif du thème' : 'Oui, motif de la catégorie'], ['etoiles', 'Oui, étoiles (très rare)']] });
+  const t = card.tampon || {};
+  h += `<div class="ligne">${champ('Tampon', 'tampon.modele', { type: 'select', options: [['', 'Aucun']].concat(M.TAMPONS.map(m => [m.id, m.nom]), [['perso', 'Le mien…']]) })}${t.modele ? champ('Encre', 'tampon.encre', { type: 'select', options: [['', 'Celle du modèle']].concat(Object.keys(M.ENCRES).map(k => [k, k[0].toUpperCase() + k.slice(1)])) }) : ''}</div>`;
+  if (t.modele === 'perso') {
+    h += `<div class="ligne">${champ('Forme', 'tampon.forme', { type: 'select', options: [['rond', 'Rond (cachet de la poste)'], ['coeur', 'Cœur'], ['rect', 'Rectangle']] })}</div>`;
+    h += `<div class="ligne">${champ('Texte principal', 'tampon.centre', { ph: 'Ex. 1 AN' })}${champ('Petite ligne', 'tampon.sous', { ph: 'Ex. ENSEMBLE' })}</div>`;
+    if ((t.forme || 'rond') === 'rond') h += `<div class="ligne">${champ('Texte du haut', 'tampon.haut', { ph: 'Ex. MÉMODEX · NOËL' })}${champ('Texte du bas', 'tampon.bas', { ph: 'Ex. ★ 2026 ★' })}</div>`;
+    h += '<div class="petit">{annee}, {mois} et {jour} se remplacent tout seuls.</div>';
+  }
+  if (cat !== 'theme') {
+    if (pano) h += `<div class="pano-etat"><b>Panorama · carte ${pano.part + 1} sur ${pano.total}</b><span class="petit">La photo et son cadrage sont partagés par les ${pano.total} cartes, rangées côte à côte sur une ligne du classeur.</span><button type="button" class="btn" data-pano="0">Défaire le panorama</button></div>`;
+    else h += `<div class="champ"><span>Panorama : une photo en largeur sur plusieurs cartes</span><div class="ligne"><button type="button" class="btn" data-pano="2">Sur 2 cartes</button><button type="button" class="btn" data-pano="3">Sur 3 cartes</button></div></div>`;
+  }
+  return h + '</fieldset>';
+}
+$('#form').addEventListener('click', e => {
+  const card = carteCourante(); if (!card) return;
+  const r = e.target.closest('[data-rar]');
+  if (r) { card.rarete = r.dataset.rar; rendreForm(); majApercu(); sauver(); return; }
+  const pa = e.target.closest('[data-pano]');
+  if (pa) {
+    const n = +pa.dataset.pano;
+    if (n) creerPanorama(card, n); else defairePanorama(card);
+    majSousBarre(); rendreForm(); majApercu(); sauver();
+  }
+});
+
+// ================= Nouvelle carte : choisir en voyant =================
+const NV = { cat: 'moment', rar: 'commune', pano: 0 };
+const NV_TYPES = [['moment', 'Moment'], ['personnage', 'Personnage'], ['objet', 'Objet'], ['lieu', 'Lieu'], ['citation', 'Citation'], ['panorama', 'Panorama'], ['theme', 'Carte thème']];
+function rendreNouvelle() {
+  const cat = NV.cat === 'panorama' ? 'moment' : NV.cat;
+  $('#nvTypes').innerHTML = NV_TYPES.map(([k, l]) => {
+    const c = k === 'panorama' ? carteExempleDe('moment', 'illustration', { nom: 'Le lac', image: IMG_EXEMPLE, panorama: { groupe: 'ex', part: 0, total: 3 } }) : carteExempleDe(k, k === 'theme' ? null : 'commune');
+    return `<button type="button" class="nv-tuile${NV.cat === k ? ' on' : ''}" data-nvcat="${k}">${svgExemple(c, 'nvt' + k + '_')}<span>${l}</span></button>`;
+  }).join('');
+  const sansRar = NV.cat === 'theme';
+  $('#nvRarBloc').hidden = sansRar;
+  $('#nvPanoBloc').hidden = NV.cat !== 'panorama';
+  $$('#nvPanoBloc [data-nvn]').forEach(b => b.classList.toggle('on', +b.dataset.nvn === (NV.pano || 3)));
+  if (!sansRar) {
+    $('#nvRaretes').innerHTML = M.RARETES.map(r => {
+      const c = carteExempleDe(cat, r.id, NV.cat === 'panorama' ? { panorama: { groupe: 'ex', part: 0, total: NV.pano || 3 } } : null);
+      return `<button type="button" class="nv-tuile${NV.rar === r.id ? ' on' : ''}" data-nvrar="${r.id}">${svgExemple(c, 'nvr' + r.id + '_')}<span>${RAR_COURTS[r.id] || r.nom}</span></button>`;
+    }).join('');
+  }
+  $('#nvAjouter').textContent = NV.cat === 'theme' ? 'Ajouter cette carte thème' : NV.cat === 'panorama' ? `Ajouter les ${NV.pano || 3} cartes` : 'Ajouter cette carte';
+}
+function ouvrirNouvelle() {
+  if (!serieCourante()) return;
+  rendreNouvelle();
+  $('#dlgNouvelle').showModal();
+  const on = $('#nvTypes .on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+$('#dlgNouvelle').addEventListener('click', e => {
+  const t = e.target.closest('[data-nvcat]'); if (t) { NV.cat = t.dataset.nvcat; if (NV.cat === 'panorama' && ['commune', 'peu-commune'].includes(NV.rar)) NV.rar = 'illustration'; rendreNouvelle(); return; }
+  const r = e.target.closest('[data-nvrar]'); if (r) { NV.rar = r.dataset.nvrar; $$('#nvRaretes .nv-tuile').forEach(b => b.classList.toggle('on', b === r)); return; }
+  const n = e.target.closest('[data-nvn]'); if (n) { NV.pano = +n.dataset.nvn; rendreNouvelle(); return; }
+  if (e.target === $('#dlgNouvelle')) $('#dlgNouvelle').close();
+});
+$('#nvAnnuler').addEventListener('click', () => $('#dlgNouvelle').close());
+$('#nvAjouter').addEventListener('click', () => {
+  const serie = serieCourante(); if (!serie) return;
+  const pano = NV.cat === 'panorama', cat = pano ? 'moment' : NV.cat;
+  const c = nouvelleCarte(cat);
+  if (cat !== 'theme') c.rarete = NV.rar;
+  S.cartes[c.id] = c; serie.cartes.push(c.id); S.courant.carte = c.id;
+  if (pano) creerPanorama(c, NV.pano || 3); else placerPanoramas(serie);
+  $('#dlgNouvelle').close();
+  vue = 'recto'; majVue(); majSousBarre(); rendreForm(); majApercu(); sauver();
+  if (estMobile()) ongletAtelier('carte');
+});
 // ================= Impression =================
 const GX = 4.5, GY = 10.5, CW = 67, CH = 92;
 function repereCoupe(n) {
@@ -1136,7 +1342,7 @@ function remplirSymboles() {
 // La carte montrée dans l'aperçu : une vraie carte de la collection, sinon un exemple.
 function carteExemple(s) {
   const toutes = cartesDe(s);
-  const c = toutes.find(x => x.categorie !== 'theme' && !x.promo && !['full-art', 'secrete'].includes(x.rarete) && (x.categorie !== 'moment' || x.stade === 'base'));
+  const c = toutes.find(x => x.categorie !== 'theme' && !x.promo && !['full-art'].concat(M.RARETES_PLEINES).includes(x.rarete) && !x.panorama && (x.categorie !== 'moment' || x.stade === 'base'));
   const pref = prefixeDe(s);
   if (c) {
     const carte = Object.assign({}, c, { image: c.image ? Object.assign({}, c.image, { data: DC.imgEx }) : null });
@@ -1446,7 +1652,7 @@ $('#ofValider').addEventListener('click', () => {
 // les cartes restent à leur place. Chaque toucher retourne la carte du dessus, puis la fait
 // partir : la suivante est dessous. Plus la carte est rare, plus la révélation est belle.
 const O = { k: null, cartes: [], i: 0, etat: 'ferme', jeton: 0, occupe: false, fermeture: false, source: null, cfg: null, p: '' };
-const NIVEAU = { '': 0, rare: 1, promo: 2, holo: 2, 'full-art': 3, secrete: 4 };
+const NIVEAU = { '': 0, rare: 1, promo: 2, holo: 2, reverse: 2, 'full-art': 3, illustration: 3, speciale: 3, gravure: 4, 'gravure-argent': 4, 'gravure-arc': 4, secrete: 4 };
 // Le booster entier doit tenir dans la scène (sous le titre), avec un peu de marge pour flotter.
 function tailleOuverture() {
   const sc = $('#oScene'); if (!sc || !sc.clientHeight) return;
@@ -1570,14 +1776,14 @@ function ajouterCouche(n) {
   const r = rareteFx(c), el = document.createElement('div');
   el.className = 'o-carte'; el.dataset.n = n; el.dataset.r = r;
   el.style.setProperty('--i', Math.min(3, n - O.i));
-  el.innerHTML = `<div class="o-lueur"></div><div class="c3" data-r="${r}"><div class="c3-in"><div class="o-flip"><div class="face dos"><div class="c3-svg">${svgVerso()}</div></div><div class="face recto"><div class="c3-svg"><div class="chargement"></div></div>${couchesFx(r)}</div></div></div></div>`;
+  el.innerHTML = `<div class="o-lueur"></div><div class="c3" data-r="${r}" data-fen="${fenDe(c)}"><div class="c3-in"><div class="o-flip"><div class="face dos"><div class="c3-svg">${svgVerso()}</div></div><div class="face recto"><div class="c3-svg"><div class="chargement"></div></div>${couchesFx(r)}</div></div></div></div>`;
   t.appendChild(el);
   svgVignette(c).then(svg => { const f = el.querySelector('.recto .c3-svg'); if (f) f.innerHTML = svg; });
 }
 function majAideOuverture(retournee) {
   const n = O.cartes.length, c = O.cartes[O.i]; if (!c) return;
   if (!retournee) { $('#oAide').innerHTML = `<span>Carte ${O.i + 1} sur ${n}</span><span class="l2">touche pour la retourner</span>`; return; }
-  const r = rareteFx(c), nom = r === 'secrete' ? 'Secrète' : (NOMS_FX[r] || (c.rarete && M.RAR[c.rarete] ? M.RAR[c.rarete].nom : ''));
+  const nom = [c.rarete && M.RAR[c.rarete] ? M.RAR[c.rarete].nom + (c.rarete === 'gravure' && c.metal && M.METAUX[c.metal] && c.metal !== 'or' ? ' ' + M.METAUX[c.metal].nom.toLowerCase() : '') : '', c.reverse ? 'Reverse' : '', c.promo ? 'Promo' : ''].filter(Boolean).join(' · ');
   $('#oAide').innerHTML = `<span>${esc(titreCarte(c))}${nom ? ` · <b>${esc(nom)}</b>` : ''}</span><span class="l2">${O.i + 1} sur ${n} · touche pour continuer</span>`;
 }
 function flash() { const f = document.createElement('div'); f.className = 'o-flash'; document.body.appendChild(f); f.animate([{ opacity: 0 }, { opacity: 0.95, offset: 0.2 }, { opacity: 0 }], { duration: 1000, easing: 'ease-out' }).finished.then(() => f.remove()); }
@@ -1621,12 +1827,20 @@ function reveler(el, r, niv) {
   el.animate([{ scale: 1 }, { scale: 1 + 0.025 * niv }, { scale: 1 }], { duration: 520, easing: 'ease-out' });
   if (r === 'rare') eclats(x, y, { n: 16, couleurs: ['#FFFFFF', '#E4EEFF', '#C9D3F2'], portee: w * 0.75, duree: 900 });
   else if (r === 'promo') { ray.className = 'o-rayons pastel on'; eclats(x, y, { n: 28, etoiles: true, couleurs: ['#FFC2EA', '#C2EFFF', '#FFF0B8', '#D9C6FF'], portee: w * 0.9, duree: 1100 }); }
+  else if (r === 'reverse') { ray.className = 'o-rayons argent on'; eclats(x, y, { n: 30, couleurs: ['#FFB3D9', '#B3E5FF', '#FFF1A8', '#C9B3FF', '#FFFFFF'], portee: w * 0.95, duree: 1150 }); }
+  else if (r === 'illustration') { ray.className = 'o-rayons on'; eclats(x, y, { n: 40, etoiles: true, couleurs: ['#E8C46A', '#FFF1C6', '#8FA4E8', '#FFFFFF'], portee: w * 1.1, duree: 1300 }); }
+  else if (r === 'speciale') { ray.className = 'o-rayons on'; eclats(x, y, { n: 56, etoiles: true, couleurs: ['#FFE7A8', '#E8C46A', '#FFFFFF', '#F7D77A'], portee: w * 1.3, duree: 1450 }); }
+  else if (r.startsWith('gravure')) {
+    const cl = r === 'gravure-argent' ? ['#FFFFFF', '#E9EDF2', '#C3CCD7'] : r === 'gravure-arc' ? ['#FF7AB6', '#FFD36E', '#7CE0A8', '#6EC1FF', '#B98CFF', '#FFFFFF'] : ['#FFE7A8', '#E8C46A', '#FFFFFF', '#F7D77A'];
+    ray.className = r === 'gravure-argent' ? 'o-rayons argent on' : 'o-rayons on';
+    eclats(x, y, { n: 64, etoiles: true, taille: 6, couleurs: cl, portee: w * 1.4, duree: 1500, etale: 200 });
+  }
   else if (r === 'holo') { ray.className = 'o-rayons argent on'; eclats(x, y, { n: 36, couleurs: ['#FF6EC4', '#FFCF6B', '#7DFFCF', '#6AAEFF', '#C48DFF', '#FFFFFF'], portee: w * 1.05, duree: 1200 }); }
   else if (r === 'full-art') { ray.className = 'o-rayons on'; eclats(x, y, { n: 46, etoiles: true, couleurs: ['#FFE7A8', '#E8C46A', '#FFFFFF', '#F7D77A'], portee: w * 1.15, duree: 1300 }); }
   else if (r === 'secrete') {
     ray.className = 'o-rayons on';
-    eclats(x, y, { n: 80, etoiles: true, taille: 7, couleurs: ['#FFE7A8', '#E8C46A', '#FFFFFF', '#FFF6D6'], portee: w * 1.6, duree: 1600, etale: 250 });
-    setTimeout(() => eclats(x, y, { n: 40, etoiles: true, taille: 8, couleurs: ['#FFF6D6', '#E8C46A'], portee: w * 1.1, duree: 1400 }), 420);
+    eclats(x, y, { n: 80, etoiles: true, taille: 7, couleurs: ['#FF7AB6', '#FFD36E', '#7CE0A8', '#6EC1FF', '#B98CFF', '#FFFFFF'], portee: w * 1.6, duree: 1600, etale: 250 });
+    setTimeout(() => eclats(x, y, { n: 40, etoiles: true, taille: 8, couleurs: ['#FFFFFF', '#FFE7F4', '#E8F6FF'], portee: w * 1.1, duree: 1400 }), 420);
   }
 }
 async function avancer() {
@@ -2331,6 +2545,7 @@ const Partage = (function () {
       if (!k) { k = 'p' + uid(); S.series[k] = { type: 'perso', nom: 'Cartes à ranger', symbole: { id: 'cadeau' }, prefixe: 'À RANGER', date: aujourdhui(), booster: { titre: '', sousTitre: '', image: null }, cartes: [] }; }
       S.series[k].cartes.push(...orphelines);
     }
+    for (const k in S.series) placerPanoramas(S.series[k]);
     if (S.courant.serie && !S.series[S.courant.serie]) { S.courant.serie = null; S.courant.carte = null; }
     if (S.courant.carte && !S.cartes[S.courant.carte]) S.courant.carte = serieCourante() ? serieCourante().cartes[0] || null : null;
   }
