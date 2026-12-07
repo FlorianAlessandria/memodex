@@ -59,84 +59,86 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .lien:hover{color:var(--accent)}
 .petit{font-size:12px;color:var(--doux);line-height:1.45}
 .symb{display:inline-flex;vertical-align:-3px;flex:none}
-/* ---------- Cartes vivantes : relief au survol, reflet, brillance selon la rareté ---------- */
-@property --mx{syntax:'<percentage>';inherits:true;initial-value:50%}
-@property --my{syntax:'<percentage>';inherits:true;initial-value:50%}
-@property --o{syntax:'<number>';inherits:true;initial-value:0}
-.c3{position:relative;display:block;aspect-ratio:504/704;perspective:1100px;transition:--mx .7s ease,--my .7s ease,--o .7s ease}
-.c3.actif{transition:--o .25s ease}
+/* ---------- Cartes vivantes : relief, et une matière qui accroche la lumière selon la rareté ---------- */
+.c3{position:relative;display:block;aspect-ratio:504/704;perspective:1100px}
 .c3-in{position:absolute;inset:0;display:block;border-radius:6.35%/4.55%;transform:rotateY(var(--rx,0deg)) rotateX(var(--ry,0deg)) scale(var(--sc,1));transition:transform .7s cubic-bezier(.2,.8,.2,1);isolation:isolate}
 .c3.actif .c3-in{transition:transform .14s linear}
 .c3-svg{position:absolute;inset:0;display:block}
 .c3-svg svg{width:100%;height:100%;display:block}
 .c3-fx{position:absolute;inset:0;display:block;border-radius:6.35%/4.55%;pointer-events:none}
-/* Brillances des cartes spéciales. Chaque couche est dans un cadre découpé aux coins arrondis
-   (clip-path : fiable même quand la carte penche en 3D) et porte elle-même son mode de fusion.
-   La couche est un peu plus grande que la carte : au repos elle dérive lentement (animation
-   gérée par la carte graphique) ; au survol, elle suit le pointeur. */
+/* Chaque rareté est une matière posée sur toute la carte, tout le temps : un lustre (m), une texture
+   (t) que le rayon révèle et qu'on devine un peu partout, et le rayon de lumière (r). Le rayon ne suit
+   jamais le pointeur : quand la carte penche, il glisse en sens inverse (--dt).
+   Chaque calque est dans un cadre découpé aux coins arrondis (clip-path : fiable même quand la carte
+   penche en 3D) qui porte son mode de fusion. Dedans, le dessin est plus grand que la carte et glisse
+   d'un bloc, par simple transformation : rien n'est redessiné pendant le mouvement. */
 .c3-cadre{overflow:hidden;-webkit-clip-path:inset(0 round 6.35% / 4.55%);clip-path:inset(0 round 6.35% / 4.55%)}
-.c3-foil,.c3-pail{position:absolute;inset:-25%;display:block;background-repeat:no-repeat}
-.c3-foil{background-position:var(--mx) var(--my)}
-.c3.vivant .c3-foil,.c3.vivant .c3-pail{animation:derive 7s ease-in-out infinite alternate;will-change:transform}
-.c3.vivant .c3-pail{animation-duration:5.3s;animation-direction:alternate-reverse}
-.c3.actif .c3-foil,.c3.actif .c3-pail{animation-play-state:paused}
-@keyframes derive{from{transform:translate(-9%,-6%)}to{transform:translate(9%,6%)}}
-/* Un effet par rareté, toujours présent (il n'y a rien à choisir), chacun avec sa signature :
-   peu commune = argent brossé sur la bordure · rare = éclat doré et paillettes d'or sur la bordure ·
-   holo = arc-en-ciel et paillettes sur la photo · full art = nacre et gravure sur toute la carte ·
-   secrète = faisceau de prisme, bords irisés et étoiles. */
-/* la bordure seule : le masque suit le dessin (coins intérieurs arrondis) */
-.c3[data-r=peu-commune] .c3-cf,.c3[data-r=peu-commune] .c3-cp,.c3[data-r=rare] .c3-cp{-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 504 704' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H504V704H0ZM32 22H472A10 10 0 0 1 482 32V672A10 10 0 0 1 472 682H32A10 10 0 0 1 22 672V32A10 10 0 0 1 32 22Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 504 704' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H504V704H0ZM32 22H472A10 10 0 0 1 482 32V672A10 10 0 0 1 472 682H32A10 10 0 0 1 22 672V32A10 10 0 0 1 32 22Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
-/* peu commune : argent brossé ; un reflet blanc glisse sur la bordure, ses fines stries scintillent */
-.c3[data-r=peu-commune] .c3-cf{mix-blend-mode:overlay;opacity:calc(.5 + var(--o) * .5)}
-.c3[data-r=peu-commune] .c3-foil{background-image:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.85) 44%,#fff 50%,rgba(255,255,255,.85) 56%,transparent 70%);background-size:200% 200%}
-.c3[data-r=peu-commune] .c3-cp{mix-blend-mode:soft-light;opacity:calc(.5 + var(--o) * .45)}
-.c3[data-r=peu-commune] .c3-pail{background-image:repeating-linear-gradient(0deg,rgba(255,255,255,0) 0 1.4px,rgba(255,255,255,.95) 1.4px 2px,rgba(255,255,255,0) 2px 3.2px,rgba(40,52,68,.55) 3.2px 3.7px);background-repeat:repeat}
-/* rare : un éclat or champagne balaie toute la carte ; la bordure est pailletée d'or */
-.c3[data-r=rare] .c3-cf{mix-blend-mode:overlay;opacity:calc(.32 + var(--o) * .45)}
-.c3[data-r=rare] .c3-foil{background-image:linear-gradient(115deg,transparent 30%,rgba(120,90,30,.12) 38%,rgba(246,228,182,.75) 45%,rgba(255,250,235,.92) 48.5%,rgba(246,228,182,.75) 52%,rgba(120,90,30,.1) 59%,transparent 66%);background-size:200% 200%}
-.c3[data-r=rare] .c3-cp{mix-blend-mode:screen;opacity:calc(.45 + var(--o) * .5)}
-.c3[data-r=rare] .c3-pail{background-image:radial-gradient(circle,#FFF6D8 0 .9px,rgba(232,196,106,.6) 1.3px,transparent 2px),radial-gradient(circle,#FFFFFF 0 .6px,rgba(232,196,106,.45) 1px,transparent 1.5px);background-repeat:repeat;background-size:15px 17px,10px 11px;background-position:0 0,5px 6px}
-/* holo : seule la photo devient holographique (arc-en-ciel et paillettes) ; sa place vient du dessin */
-.c3[data-r=holo] .c3-cf,.c3[data-r=holo] .c3-cp{-webkit-mask:linear-gradient(#000 calc(100% - var(--ff,4%)),transparent) var(--fpx,0%) var(--fpy,0%)/var(--fw,100%) var(--fh,100%) no-repeat;mask:linear-gradient(#000 calc(100% - var(--ff,4%)),transparent) var(--fpx,0%) var(--fpy,0%)/var(--fw,100%) var(--fh,100%) no-repeat}
-.c3[data-r=holo] .c3-cf{mix-blend-mode:color;opacity:calc(.12 + var(--o) * .22)}
-.c3[data-r=holo] .c3-foil{background-image:repeating-linear-gradient(110deg,hsl(0 90% 60%) 0%,hsl(50 95% 55%) 3%,hsl(120 80% 50%) 6%,hsl(190 90% 55%) 9%,hsl(260 85% 65%) 12%,hsl(320 90% 62%) 15%,hsl(360 90% 60%) 18%);background-size:150% 150%}
-.c3[data-r=holo] .c3-pail{background-image:radial-gradient(circle,#fff 0 1px,rgba(110,90,150,.3) 1.4px,transparent 2px),radial-gradient(circle,#fff 0 .7px,rgba(110,90,150,.25) 1.1px,transparent 1.6px),radial-gradient(circle,#fff6d8 0 1.1px,rgba(150,120,60,.3) 1.5px,transparent 2.1px);background-repeat:repeat;background-size:19px 23px,13px 15px,29px 31px;background-position:0 0,7px 5px,3px 11px}
-.c3[data-r=holo] .c3-cp{mix-blend-mode:screen;opacity:calc(.35 + var(--o) * .45)}
-/* full art : la nacre — un voile irisé pastel sur toute la carte, et une fine gravure croisée qui accroche la lumière */
-.c3[data-r=full-art] .c3-cf{mix-blend-mode:soft-light;opacity:calc(.4 + var(--o) * .45)}
-.c3[data-r=full-art] .c3-foil{background-image:linear-gradient(125deg,#ff8fc6 0%,#ffd9ec 14%,#7fd8ff 30%,#d6f3ff 44%,#b69cff 60%,#efe6ff 74%,#ffcf6e 90%,#ff8fc6 100%);background-size:200% 200%}
-.c3[data-r=full-art] .c3-cp{mix-blend-mode:overlay;opacity:calc(.24 + var(--o) * .3)}
-.c3[data-r=full-art] .c3-pail{background-image:repeating-linear-gradient(45deg,rgba(255,255,255,0) 0 3px,rgba(255,255,255,.6) 3px 3.8px),repeating-linear-gradient(-45deg,rgba(255,255,255,0) 0 3px,rgba(255,255,255,.45) 3px 3.8px);background-repeat:repeat;background-size:auto}
-/* secrète : un large faisceau de prisme traverse la carte (surtout sur les bords), paillettes et étoiles qui scintillent */
-.c3[data-r=secrete] .c3-cf{mix-blend-mode:screen;opacity:calc(.24 + var(--o) * .36)}
-.c3[data-r=secrete] .c3-foil{background-image:linear-gradient(115deg,transparent 16%,rgba(255,122,182,.9) 26%,rgba(255,211,110,.9) 32%,rgba(124,224,168,.9) 38%,rgba(110,193,255,.9) 44%,rgba(185,140,255,.9) 50%,transparent 60%,transparent 66%,rgba(255,255,255,.7) 69%,transparent 72%);background-size:220% 220%}
-.c3[data-r=secrete] .c3-pail{background-image:radial-gradient(circle,#fff 0 1.2px,rgba(200,180,255,.35) 1.7px,transparent 2.4px),radial-gradient(circle,#fff 0 .8px,transparent 1.4px);background-repeat:repeat;background-size:33px 39px,23px 27px;background-position:0 0,6px 9px}
-.c3[data-r=secrete] .c3-cp{mix-blend-mode:screen;opacity:calc(.25 + var(--o) * .4)}
-.c3[data-r=secrete] .c3-cf,.c3[data-r=secrete] .c3-cp{-webkit-mask:radial-gradient(ellipse 62% 58% at 50% 50%,rgba(0,0,0,.35) 55%,#000 100%);mask:radial-gradient(ellipse 62% 58% at 50% 50%,rgba(0,0,0,.35) 55%,#000 100%)}
-.c3[data-r=secrete] .c3-etoiles path{fill:#FFFFFF;stroke:rgba(150,110,200,.55)}
-.c3-cp{opacity:calc(.35 + var(--o) * .5)}
-/* cartes sans brillance : un très léger reflet de carton, seulement quand la carte bouge */
-.c3-carton{position:absolute;inset:-25%;display:block;background:linear-gradient(115deg,rgba(255,255,255,0) 36%,rgba(255,255,255,.13) 46%,rgba(255,255,255,.18) 50%,rgba(255,255,255,.13) 54%,rgba(255,255,255,0) 64%);background-size:167% 167%;background-repeat:no-repeat;background-position:var(--mx) var(--my);opacity:var(--o)}
-/* Au téléphone (gyroscope ou doigt), la carte tourne et ses reflets glissent par de simples
-   transformations, lissées à chaque image en JS : rien n'est redessiné pendant le mouvement. */
-.c3-foil,.c3-carton{transition:translate .6s cubic-bezier(.2,.8,.2,1)}
-.c3.gyro .c3-in{transition:none;will-change:transform}
-.c3.gyro .c3-foil,.c3.gyro .c3-carton{transition:none;will-change:transform}
-/* Le calque de lumière s'agrandit (même dessin, même place au repos) : en glissant, il balaie toute
-   la carte, comme sous la souris. Les paillettes, elles, restent imprimées sur la carte et scintillent. */
-.c3.gyro .c3-foil,.c3.gyro .c3-carton{inset:-75%;background-position:50% 50%}
-.c3.gyro[data-r=peu-commune] .c3-foil,.c3.gyro[data-r=rare] .c3-foil,.c3.gyro[data-r=full-art] .c3-foil,.c3.gyro[data-r=secrete] .c3-foil{background-size:120% 120%}
-.c3.gyro[data-r=holo] .c3-foil{background-size:90% 90%}
-.c3.gyro .c3-carton{background-size:100% 100%}
-/* au téléphone, la dérive au repos s'arrête : sinon, ajoutée au glissement, elle ferait voir le bord du calque */
-.c3.gyro .c3-foil,.c3.gyro .c3-pail,.c3.gyro .c3-carton{animation:none}
-/* étoiles qui scintillent : secrète */
+.c3-fx>i{position:absolute;display:block;background-repeat:no-repeat;background-position:50% 50%;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.c3-m>i{inset:-26%;background-size:calc(220% / 1.52) calc(220% / 1.52);transform:translate(calc(var(--dt,0) * -120% / 1.52),calc(var(--dt,0) * -120% / 1.52))}
+.c3-t>i,.c3-r>i{inset:-42%;transform:translate(calc(var(--dt,0) * -200% / 1.84),calc(var(--dt,0) * -200% / 1.84))}
+.c3-r>i{background-size:calc(300% / 1.84) calc(300% / 1.84)}
+/* la texture appartient à la carte : son calque glisse dans l'autre sens que la bande qui la révèle ;
+   elle suit la taille de la carte (unités cqw) */
+.c3-t{container-type:inline-size}
+.c3-t>i{-webkit-mask:linear-gradient(115deg,transparent 35%,#000 46%,#000 54%,transparent 65%) 50% 50%/calc(300% / 1.84) calc(300% / 1.84) no-repeat,linear-gradient(rgba(0,0,0,var(--fond,.2)),rgba(0,0,0,var(--fond,.2)));mask:linear-gradient(115deg,transparent 35%,#000 46%,#000 54%,transparent 65%) 50% 50%/calc(300% / 1.84) calc(300% / 1.84) no-repeat,linear-gradient(rgba(0,0,0,var(--fond,.2)),rgba(0,0,0,var(--fond,.2)))}
+.c3-t b{position:absolute;inset:calc(42% / 1.84);display:block;transform:translate(calc(var(--dt,0) * 200%),calc(var(--dt,0) * 200%));transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+.c3.actif .c3-fx>i,.c3.actif .c3-t b{transition:transform .14s linear}
+/* Commune et cartes thème : carton satiné, un simple reflet doux */
+.c3-r>i{background-image:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.55) 50%,transparent 62%)}
+.c3-r{mix-blend-mode:soft-light;opacity:.8}
+/* Peu commune : argent brossé — un lustre argenté, de fines traces de brossage, un reflet d'argent */
+.c3[data-r=peu-commune] .c3-m>i{background-image:linear-gradient(115deg,#6e7a89 0%,#f4f7fa 10%,#9aa5b2 20%,#ffffff 30%,#6e7a89 42%,#eef2f6 54%,#8d99a7 66%,#ffffff 78%,#6e7a89 90%,#f4f7fa 100%)}
+.c3[data-r=peu-commune] .c3-m{mix-blend-mode:soft-light;opacity:.38}
+.c3[data-r=peu-commune] .c3-t{--fond:.32;mix-blend-mode:overlay;opacity:.55}
+.c3[data-r=peu-commune] .c3-t b{background-size:53.333cqw 21.333cqw}
+.c3[data-r=peu-commune] .c3-r>i{background-image:linear-gradient(115deg,transparent 37%,rgba(226,233,242,.45) 46%,rgba(255,255,255,.9) 50%,rgba(226,233,242,.45) 54%,transparent 63%)}
+.c3[data-r=peu-commune] .c3-r{mix-blend-mode:overlay;opacity:.6}
+/* Rare : or champagne — un lustre doré, une fine poussière d'or, un reflet chaud */
+.c3[data-r=rare] .c3-m>i{background-image:linear-gradient(115deg,#8f6c2c 0%,#fff0c6 10%,#b8924a 20%,#fff7e2 30%,#8f6c2c 42%,#ffeec0 54%,#a98640 66%,#fff7e2 78%,#8f6c2c 90%,#fff0c6 100%)}
+.c3[data-r=rare] .c3-m{mix-blend-mode:soft-light;opacity:.42}
+.c3[data-r=rare] .c3-t{--fond:.3;mix-blend-mode:overlay;opacity:.7}
+.c3[data-r=rare] .c3-t b{background-size:30cqw 30cqw}
+.c3[data-r=rare] .c3-r>i{background-image:linear-gradient(115deg,transparent 35%,rgba(196,150,64,.35) 43%,rgba(255,236,186,.85) 49%,rgba(255,250,234,.95) 50.5%,rgba(255,236,186,.85) 52%,rgba(196,150,64,.35) 58%,transparent 66%)}
+.c3[data-r=rare] .c3-r{mix-blend-mode:overlay;opacity:.5}
+/* Holo : holographique — de douces bandes d'arc-en-ciel, des lignes de diffraction dans la lumière */
+.c3[data-r=holo] .c3-m>i{background-image:repeating-linear-gradient(115deg,hsl(340 90% 72%) 0%,hsl(38 95% 66%) 3.4%,hsl(115 65% 64%) 6.8%,hsl(190 90% 66%) 10.2%,hsl(262 85% 74%) 13.6%,hsl(340 90% 72%) 17%)}
+.c3[data-r=holo] .c3-m{mix-blend-mode:soft-light;opacity:.45}
+.c3[data-r=holo] .c3-t{--fond:.12;mix-blend-mode:overlay;opacity:.45}
+.c3[data-r=holo] .c3-t b{background-image:repeating-linear-gradient(62deg,rgba(255,255,255,0) 0 .7333cqw,rgba(255,255,255,.6) .7333cqw .9cqw)}
+.c3[data-r=holo] .c3-r>i{background-image:linear-gradient(115deg,transparent 38%,rgba(255,140,180,.45) 44%,rgba(255,222,140,.5) 47%,rgba(255,255,255,.8) 50%,rgba(140,222,255,.5) 53%,rgba(188,150,255,.45) 56%,transparent 62%)}
+.c3[data-r=holo] .c3-r{mix-blend-mode:overlay;opacity:.65}
+/* Full art : nacre gravée — des reflets nacrés rose, vert d'eau et lilas, une gravure très fine */
+.c3[data-r=full-art] .c3-m>i{background-image:linear-gradient(125deg,hsl(335 80% 62%) 0%,hsl(192 75% 56%) 16%,hsl(268 62% 66%) 32%,hsl(152 58% 54%) 48%,hsl(38 85% 62%) 64%,hsl(335 80% 62%) 80%,hsl(192 75% 56%) 100%)}
+.c3[data-r=full-art] .c3-m{mix-blend-mode:soft-light;opacity:.6}
+.c3[data-r=full-art] .c3-t{--fond:.12;mix-blend-mode:overlay;opacity:.35}
+.c3[data-r=full-art] .c3-t b{background-size:15.333cqw 7.667cqw}
+.c3[data-r=full-art] .c3-r>i{background-image:linear-gradient(115deg,transparent 33%,rgba(255,255,255,.35) 44%,rgba(255,255,255,.7) 50%,rgba(255,255,255,.35) 56%,transparent 67%)}
+.c3[data-r=full-art] .c3-r{mix-blend-mode:soft-light;opacity:.9}
+/* Secrète : prisme étoilé — une irisation douce, une fine poussière d'étoiles, un reflet de prisme */
+.c3[data-r=secrete] .c3-m>i{background-image:linear-gradient(125deg,hsl(335 85% 68%) 0%,hsl(45 90% 66%) 12%,hsl(150 60% 62%) 24%,hsl(200 85% 66%) 36%,hsl(265 70% 72%) 48%,hsl(335 85% 68%) 60%,hsl(45 90% 66%) 72%,hsl(150 60% 62%) 84%,hsl(200 85% 66%) 100%)}
+.c3[data-r=secrete] .c3-m{mix-blend-mode:soft-light;opacity:.42}
+.c3[data-r=secrete] .c3-t{--fond:.42;mix-blend-mode:screen;opacity:.7}
+.c3[data-r=secrete] .c3-t b{background-size:36.667cqw 36.667cqw}
+.c3[data-r=secrete] .c3-r>i{background-image:linear-gradient(115deg,transparent 37%,rgba(255,120,170,.45) 42.5%,rgba(255,214,120,.5) 46%,rgba(255,255,255,.85) 50%,rgba(120,220,255,.5) 54%,rgba(190,140,255,.45) 57.5%,transparent 63%)}
+.c3[data-r=secrete] .c3-r{mix-blend-mode:overlay;opacity:.7}
+/* étoiles de la carte secrète, qui s'allument l'une après l'autre */
 .c3-etoiles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;display:block}
 .c3.vivant .c3-etoiles{will-change:transform}
-.c3-etoiles path{fill:#FFF4CC;stroke:rgba(150,110,30,.55);stroke-width:.3;transform-box:fill-box;transform-origin:center;animation:scintille 2.8s ease-in-out infinite;opacity:0}
-@keyframes scintille{0%,100%{opacity:0;transform:scale(.2) rotate(0)}40%{opacity:1;transform:scale(1) rotate(20deg)}60%{opacity:.6;transform:scale(.75) rotate(30deg)}}
-@media (prefers-reduced-motion:reduce){.c3.vivant .c3-foil,.c3.vivant .c3-pail,.c3-etoiles path,.o-paquet.flotte,.o-rayons{animation:none}.c3-etoiles path{opacity:.8}}
+.c3-etoiles path{fill:#fff;transform-box:fill-box;transform-origin:center;animation:scintille 3.2s ease-in-out infinite;opacity:0;filter:drop-shadow(0 0 1.5px rgba(255,255,255,.9))}
+@keyframes scintille{0%,100%{opacity:0;transform:scale(.35)}45%,55%{opacity:.9;transform:scale(1)}}
+/* Au repos, une carte vivante se balance doucement et son rayon glisse avec elle : une boucle de 45 s,
+   chaque carte à son moment (--ph). Les images de la boucle (c3-balance, c3-lustre, c3-rayon,
+   c3-texture) sont préparées par le script ; c'est la carte graphique qui les joue. Quand on tient la
+   carte, la boucle s'arrête là où elle en est, et reprend quand la carte est revenue. */
+.c3.vivant .c3-in{animation-name:c3-balance}
+.c3.vivant .c3-m>i{animation-name:c3-lustre}
+.c3.vivant .c3-t>i,.c3.vivant .c3-r>i{animation-name:c3-rayon}
+.c3.vivant .c3-t b{animation-name:c3-texture}
+.c3.vivant .c3-in,.c3.vivant .c3-fx>i,.c3.vivant .c3-t b{animation-duration:45s;animation-timing-function:linear;animation-iteration-count:infinite;animation-delay:calc(var(--ph,0) * -1s)}
+.c3.actif .c3-in,.c3.actif .c3-fx>i,.c3.actif .c3-t b,.c3.revient .c3-in,.c3.revient .c3-fx>i,.c3.revient .c3-t b{animation-play-state:paused}
+/* Au téléphone (gyroscope ou doigt), la carte et ses calques sont placés à chaque image par le script. */
+.c3.gyro .c3-in,.c3.gyro .c3-fx>i,.c3.gyro .c3-t b{transition:none;will-change:transform}
+@media (prefers-reduced-motion:reduce){.c3.vivant .c3-in,.c3.vivant .c3-fx>i,.c3.vivant .c3-t b,.c3-etoiles path,.o-paquet.flotte,.o-rayons{animation:none}.c3-etoiles path{opacity:.9;transform:none}}
 /* éclats et étincelles */
 .eclat{position:fixed;z-index:40;border-radius:50%;pointer-events:none;box-shadow:0 0 6px rgba(255,240,200,.9)}
 .eclat.etoile{border-radius:0;box-shadow:none;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
@@ -341,14 +343,12 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .poche:nth-child(n+7){--l:2}
 .poche>.c3{position:absolute;left:calc(var(--u) * .0225);bottom:calc(var(--u) * .015);width:var(--u);cursor:pointer;transition:transform .38s cubic-bezier(.2,.8,.2,1)}
 .poche>.c3 .c3-in{box-shadow:0 1px 2px rgba(8,12,30,.4)}
+/* derrière le plastique, la carte ne se balance pas au repos : seul son rayon glisse */
+.poche>.c3.vivant .c3-in{animation-name:none}
 .poche>.c3.sortie{visibility:hidden}
 @media (hover:hover){.poche:hover>.c3:not(.sortie){transform:translateY(-8%)}}
-/* le plastique de devant, par-dessus la carte : il commence à la fente (avec son encoche) ;
-   son reflet continue exactement celui de la feuille (mêmes bandes, décalées de la place de la poche) */
-.plastique{position:absolute;left:0;right:0;bottom:0;top:calc(var(--u) * .02);pointer-events:none;
-  --x:calc(var(--u) * (.305 + var(--c) * 1.09));--y:calc(var(--u) * (.09 + var(--l) * 1.511));--o:calc(var(--x) * .857167 + var(--y) * .515038);
-  background:linear-gradient(121deg,rgba(240,245,253,.05) calc(var(--ls) * .1 - var(--o)),rgba(246,249,254,.16) calc(var(--ls) * .22 - var(--o)),rgba(240,245,253,.09) calc(var(--ls) * .31 - var(--o)),rgba(240,245,253,.05) calc(var(--ls) * .4 - var(--o)),rgba(240,245,253,.05) calc(var(--ls) * .61 - var(--o)),rgba(244,247,253,.11) calc(var(--ls) * .68 - var(--o)),rgba(240,245,253,.06) calc(var(--ls) * .75 - var(--o)),rgba(240,245,253,.05) calc(var(--ls) * .81 - var(--o)))}
-.cl-page.gauche .plastique{--x:calc(var(--u) * (.07 + var(--c) * 1.09))}
+/* le plastique de devant, par-dessus la carte : il commence à la fente (avec son encoche) */
+.plastique{position:absolute;left:0;right:0;bottom:0;top:calc(var(--u) * .02);pointer-events:none}
 /* le bord de la fente, qui accroche la lumière, et l'encoche en demi-cercle */
 .plastique::after{content:"";position:absolute;inset:0;background:
   radial-gradient(circle at 50% 0,rgba(255,255,255,0) calc(var(--nr) - .3px),rgba(255,255,255,.72) calc(var(--nr) + .3px),rgba(255,255,255,.72) calc(var(--nr) + 1.1px),rgba(15,20,45,.16) calc(var(--nr) + 1.7px),rgba(15,20,45,0) calc(var(--nr) + 4px)) 50% 0/calc(var(--nr) * 2 + 10px) calc(var(--nr) + 5px) no-repeat,
@@ -384,8 +384,8 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .cl-feuille .ff{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;isolation:isolate}
 .cl-feuille .ff.verso{transform:rotateY(180deg)}
 .cl-feuille .ff>.cl-page{box-shadow:0 0 16px rgba(0,0,0,.2)}
-/* pendant qu'une feuille tourne, ses reflets ne bougent pas (moins de calques à transformer en 3D) */
-.cl-feuille .c3-foil,.cl-feuille .c3-pail,.cl-double.ouvre .cl-plat.gauche .c3-foil,.cl-double.ouvre .cl-plat.gauche .c3-pail{animation:none;will-change:auto}
+/* pendant qu'une feuille tourne, le rayon de ses cartes ne bouge pas (moins de calques à transformer en 3D) */
+.cl-feuille .c3-fx>i,.cl-feuille .c3-t b,.cl-double.ouvre .cl-plat.gauche .c3-fx>i,.cl-double.ouvre .cl-plat.gauche .c3-t b{animation:none;will-change:auto}
 /* L'ouverture : à l'arrivée, le classeur est fermé, puis sa couverture s'ouvre.
    Sur deux pages, c'est le plat de gauche qui tourne (avec sa page) ; son dos est la couverture. */
 .cl-double.ferme .cl-dos>*{opacity:0}
