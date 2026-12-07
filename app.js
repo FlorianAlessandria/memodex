@@ -296,7 +296,7 @@ function svgCarte(card, opts) {
   const r = opts.verso ? { svg: M.verso(opts.p || 'v'), warn: [], fen: null } : M.renderCard(card, ctxPour(card, opts.p));
   let body = r.svg;
   if (opts.arrondi) body = `<defs><clipPath id="${opts.p || 'c'}coin"><rect x="0" y="0" width="504" height="704" rx="32"/></clipPath></defs><g clip-path="url(#${opts.p || 'c'}coin)">${body}</g>`;
-  return { svg: body, vb, warn: r.warn, fen: r.fen };
+  return { svg: body, vb, warn: r.warn, fen: r.fen, place: r.place || 0 };
 }
 const attrFen = f => ` data-photo="${f ? [f.x, f.y, f.w, f.h].join(' ') : ''}"`;
 const arrondir = (p, contenu, fen) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 504 704"${attrFen(fen)}><defs><clipPath id="${p}coin"><rect width="504" height="704" rx="32"/></clipPath></defs><g clip-path="url(#${p}coin)">${contenu}</g></svg>`;
@@ -337,40 +337,38 @@ const svgBoosterOuvert = (serie, k) => M.boosterOuvert(boosterCfg(serie), prefix
 const svgSymbole = (sym, taille) => `<svg class="symb" viewBox="0 0 24 24" width="${taille}" height="${taille}" aria-hidden="true">${M.symbole(sym, 0, 0, 24)}</svg>`;
 // ================= Cartes vivantes =================
 // Partout (booster, toutes les cartes, loupe, atelier, classeur), une carte a du relief : elle
-// s'incline sous la souris ou le doigt. Chaque rareté est une matière posée sur toute la carte, tout
-// le temps (il n'y a rien à choisir) : commune et carte thème = carton satiné, peu commune = argent
-// brossé, rare = or champagne, holo = holographique, full art = nacre gravée, secrète = prisme étoilé.
-// La lumière est un rayon qui ne suit jamais le pointeur : quand la carte penche, il glisse en sens
-// inverse et révèle la texture de la matière. Au repos, une carte « vivante » se balance doucement et
-// son rayon glisse avec elle. À l'impression, rien : un film se pose ensuite.
+// s'incline sous la souris ou le doigt, et sur téléphone quand on incline le téléphone. Ses reflets
+// n'apparaissent que quand elle bouge : au repos, elle est telle qu'elle sera imprimée. Le reflet
+// dépend seulement de la rareté, il n'y a rien à choisir : commune (léger reflet de carton), peu
+// commune et rare (un reflet de lumière qui glisse, plus franc sur la rare), holo (reflet irisé et
+// paillettes), full art (large reflet nacré), secrète (reflet de prisme et étoiles).
+// À l'impression, rien : un film se pose ensuite.
 const RARETES_FX = ['peu-commune', 'rare', 'holo', 'full-art', 'secrete'];
 const rareteFx = c => (!c || c.categorie === 'theme' || !RARETES_FX.includes(c.rarete) ? '' : c.rarete);
 // le type de mise en page : m = moment, a = atout, t = carte thème
 const fenDe = c => (!c ? '' : c.categorie === 'moment' ? 'm' : c.categorie === 'theme' ? 't' : 'a');
-const fxHasard = s => () => (s = s * 16807 % 2147483647) / 2147483647;
-const fxArrondi = v => Math.round(v * 100) / 100;
-// les étoiles de la carte secrète, qui s'allument l'une après l'autre
 const ETOILES_SVG = (() => {
-  const r = fxHasard(31), a = fxArrondi; let b = '';
-  for (let i = 0; i < 11; i++) {
-    const x = 6 + r() * 88, y = 6 + r() * 128, k = 1.1 + r() * 1.5, d = (r() * 3.2).toFixed(2);
-    b += `<path style="animation-delay:-${d}s" d="M${a(x)} ${a(y - k)}Q${a(x)} ${a(y)} ${a(x + k * .72)} ${a(y)}Q${a(x)} ${a(y)} ${a(x)} ${a(y + k)}Q${a(x)} ${a(y)} ${a(x - k * .72)} ${a(y)}Q${a(x)} ${a(y)} ${a(x)} ${a(y - k)}Z"/>`;
+  let s = '', g = 11;
+  const alea = () => { g = (g * 9301 + 49297) % 233280; return g / 233280; };
+  for (let i = 0; i < 16; i++) {
+    const x = +(6 + alea() * 88).toFixed(1), y = +(5 + alea() * 130).toFixed(1), r = +(1.4 + alea() * 2.6).toFixed(1), d = (alea() * 2.8).toFixed(2);
+    s += `<path d="M${x} ${f2(y - r)}Q${x} ${y} ${f2(x + r)} ${y}Q${x} ${y} ${x} ${f2(y + r)}Q${x} ${y} ${f2(x - r)} ${y}Q${x} ${y} ${x} ${f2(y - r)}z" style="animation-delay:-${d}s"/>`;
   }
-  return `<svg class="c3-etoiles" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">${b}</svg>`;
+  return `<svg class="c3-etoiles" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
+  function f2(n) { return Math.round(n * 10) / 10; }
 })();
-// Les calques d'une carte : m = le lustre de la matière, t = sa texture (le rayon la révèle),
-// r = le rayon de lumière. Commune et carte thème : le rayon seul, un simple reflet doux.
 function couchesFx(r) {
-  const c = n => `<div class="c3-fx c3-cadre c3-${n}"><i>${n === 't' ? '<b></b>' : ''}</i></div>`;
-  return r ? c('m') + c('t') + c('r') + (r === 'secrete' ? ETOILES_SVG : '') : c('r');
+  if (!r) return '<div class="c3-fx c3-cadre c3-cc"><div class="c3-carton"></div></div>';   // carte simple : un léger reflet de carton
+  let h = '<div class="c3-fx c3-cadre c3-cf"><div class="c3-foil"></div></div>';
+  h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';   // paillettes (holo, full art, secrète)
+  if (r === 'secrete') h += ETOILES_SVG;
+  return h;
 }
-// Le moment de sa boucle de repos où commence chaque carte (toujours le même pour une même carte).
-const phaseDe = c => { const s = String((c && c.id) || Math.random()); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 4500; return (h / 100).toFixed(2); };
 // Une carte vivante. svg peut être vide : il sera mis plus tard dans .c3-svg.
 function htmlCarte(c, svg, o) {
   o = o || {};
   const r = o.r != null ? o.r : rareteFx(c);
-  return `<div class="c3${o.vivant ? ' vivant' : ''}${o.cls ? ' ' + o.cls : ''}" data-r="${r}" data-fen="${fenDe(c)}"${c ? ` data-id="${esc(c.id)}"` : ''} style="--ph:${phaseDe(c)}"${o.attrs || ''}><div class="c3-in"><div class="c3-svg">${svg || ''}</div>${couchesFx(r)}</div></div>`;
+  return `<div class="c3${o.vivant ? ' vivant' : ''}${o.cls ? ' ' + o.cls : ''}" data-r="${r}" data-fen="${fenDe(c)}"${c ? ` data-id="${esc(c.id)}"` : ''}${o.attrs || ''}><div class="c3-in"><div class="c3-svg">${svg || ''}</div>${couchesFx(r)}</div></div>`;
 }
 // Change la rareté affichée d'une carte vivante (atelier).
 function majFx(el, r, c) {
@@ -380,123 +378,55 @@ function majFx(el, r, c) {
   el.dataset.r = r;
   inn.querySelectorAll(':scope>.c3-fx,:scope>.c3-etoiles').forEach(x => x.remove());
   inn.insertAdjacentHTML('beforeend', couchesFx(r));
-  el._couches = el._repos = null;
-}
-
-// ---- Le mouvement. Une pose (x, y) va de 0 à 1 dans chaque sens ; 0,5 = à plat.
-// La place du rayon le long de la carte (de 0,3 à 0,7) : il part dans l'autre sens que la carte.
-const rayonDe = (x, y) => Math.min(0.7, Math.max(0.3, 0.5 + (x - 0.5) * 0.5 + (y - 0.5) * 0.22));
-// Chaque calque est plus grand que la carte et glisse d'un bloc : de combien (en % de sa taille)
-// quand le rayon avance de 1. La texture, elle, reste imprimée sur la carte : elle glisse en sens
-// inverse de son calque, qui porte la bande qui la révèle.
-const GLISSE = [['.c3-m>i', -120 / 1.52], ['.c3-t>i', -200 / 1.84], ['.c3-r>i', -200 / 1.84], ['.c3-t b', 200]];
-// Au repos, une carte vivante se balance doucement : une boucle de 45 s (trois allers-retours de
-// gauche à droite, deux de haut en bas), chacune à son moment (--ph). C'est une animation CSS,
-// préparée ici une fois pour toutes et jouée par la carte graphique.
-const REPOS = p => ({ x: 0.5 + 0.34 * Math.sin(6 * Math.PI * p), y: 0.5 + 0.2 * Math.sin(4 * Math.PI * p) });
-(() => {
-  // une inclinaison rotateY(a) rotateX(b) (en degrés), écrite comme une seule rotation (propriété rotate)
-  const rotation = (a, b) => {
-    const A = a * Math.PI / 360, B = b * Math.PI / 360, w = Math.cos(A) * Math.cos(B);
-    const v = [Math.cos(A) * Math.sin(B), Math.sin(A) * Math.cos(B), -Math.sin(A) * Math.sin(B)], n = Math.hypot(...v);
-    return n < 1e-9 ? '0 1 0 0deg' : `${v.map(u => (u / n).toFixed(5)).join(' ')} ${(2 * Math.atan2(n, w) * 180 / Math.PI).toFixed(3)}deg`;
-  };
-  const N = 72, k = { balance: '', lustre: '', rayon: '', texture: '' };
-  for (let i = 0; i <= N; i++) {
-    const p = i / N, q = REPOS(p), d = rayonDe(q.x, q.y) - 0.5, o = +(p * 100).toFixed(3) + '%';
-    const g = u => { const v = (d * u).toFixed(3) + '%'; return `${o}{translate:${v} ${v}}`; };
-    k.balance += `${o}{rotate:${rotation((q.x - 0.5) * 16, (0.5 - q.y) * 13)}}`;
-    k.lustre += g(GLISSE[0][1]); k.rayon += g(GLISSE[1][1]); k.texture += g(GLISSE[3][1]);
-  }
-  // Les textures : de petites tuiles dessinées une fois (elles suivent la taille de la carte).
-  const a = fxArrondi, tuile = (w, h, b) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`)}")`;
-  // or : une fine poussière dorée
-  let r = fxHasard(7), b = '';
-  for (let i = 0; i < 170; i++) b += `<circle cx="${a(r() * 90)}" cy="${a(r() * 90)}" r="${a(0.3 + r() * 0.55)}" fill="${r() < 0.5 ? '#FFF6DA' : '#FFFFFF'}" fill-opacity="${a(0.55 + r() * 0.45)}"/>`;
-  const poussiere = tuile(90, 90, b);
-  // secrète : des paillettes et quelques petites étoiles
-  r = fxHasard(19); b = '';
-  for (let i = 0; i < 120; i++) b += `<circle cx="${a(r() * 110)}" cy="${a(r() * 110)}" r="${a(0.35 + r() * 0.7)}" fill="#FFFFFF" fill-opacity="${a(0.5 + r() * 0.5)}"/>`;
-  for (let i = 0; i < 7; i++) { const x = r() * 110, y = r() * 110, e = 1.4 + r() * 1.4; b += `<path d="M${a(x)} ${a(y - e)}Q${a(x)} ${a(y)} ${a(x + e)} ${a(y)}Q${a(x)} ${a(y)} ${a(x)} ${a(y + e)}Q${a(x)} ${a(y)} ${a(x - e)} ${a(y)}Q${a(x)} ${a(y)} ${a(x)} ${a(y - e)}Z" fill="#FFFFFF"/>`; }
-  const paillettes = tuile(110, 110, b);
-  // argent : de fines traces de brossage, claires et sombres
-  r = fxHasard(13); b = '';
-  for (let i = 0; i < 150; i++) { const x = r() * 160, y = r() * 64, l = 12 + r() * 70, w = 0.3 + r() * 0.45, clair = r() < 0.7; const seg = x0 => `<path d="M${a(x0)} ${a(y)}h${a(l)}" stroke="${clair ? '#fff' : '#3c4656'}" stroke-opacity="${a(clair ? 0.35 + r() * 0.55 : 0.2 + r() * 0.25)}" stroke-width="${a(w)}" stroke-linecap="round"/>`; b += seg(x) + (x + l > 160 ? seg(x - 160) : ''); }
-  const brossage = tuile(160, 64, b);
-  // nacre : une guilloche, des vagues fines et décalées, comme la gravure d'un billet
-  b = '<g fill="none" stroke="#fff" stroke-width=".45" stroke-opacity=".9">';
-  for (let j = 0; j < 5; j++) { const y = 2.3 + j * 4.6; b += `<path d="M0 ${y}C5.75 ${a(y - 2.6)} 5.75 ${a(y + 2.6)} 11.5 ${y}S17.25 ${a(y - 2.6)} 23 ${y}S28.75 ${a(y + 2.6)} 34.5 ${y}S40.25 ${a(y - 2.6)} 46 ${y}"/>`; }
-  const gravure = tuile(46, 23, b + '</g>');
-  const T = (rar, u) => `.c3[data-r=${rar}] .c3-t b{background-image:${u}}`;
-  const st = document.createElement('style');
-  st.id = 'c3-matieres';
-  st.textContent = Object.keys(k).map(n => `@keyframes c3-${n}{${k[n]}}`).join('\n') + '\n' + T('peu-commune', brossage) + T('rare', poussiere) + T('full-art', gravure) + T('secrete', paillettes);
-  document.head.appendChild(st);
-})();
-// La pose de repos d'une carte : là où en est sa boucle (figée tant qu'on la tient), ou à plat.
-function reposDe(el) {
-  if (el._repos) return el._repos;
-  let p = null, balance = false;
-  if (el.classList.contains('vivant') && el.getAnimations) {
-    const ray = el.querySelector('.c3-r>i'), inn = el.querySelector('.c3-in');
-    const an = ray && ray.getAnimations().find(x => x.animationName === 'c3-rayon');
-    if (an) p = an.effect.getComputedTiming().progress;
-    balance = !!(inn && inn.getAnimations().some(x => x.animationName === 'c3-balance'));
-  }
-  const q = p == null ? { x: 0.5, y: 0.5 } : REPOS(p);
-  return (el._repos = { x: q.x, y: q.y, t: rayonDe(q.x, q.y), balance });
-}
-// Ce qu'il faut ajouter à la pose de repos pour que la carte soit à la pose (x, y) :
-// [rotateY, rotateX, avancée du rayon]
-function penche(el, x, y, force) {
-  const r0 = reposDe(el), b = r0.balance;
-  return [(x - 0.5) * force - (b ? (r0.x - 0.5) * 16 : 0), (0.5 - y) * force * 0.85 - (b ? (0.5 - r0.y) * 13 : 0), rayonDe(x, y) - r0.t];
-}
-// On tient la carte : sa boucle de repos s'arrête là où elle en est.
-function tenir(el) {
-  if (el._revient) { clearTimeout(el._revient); el._revient = 0; el.classList.remove('revient'); }
-  el.classList.add('actif');
-}
-// On la lâche : elle revient en douceur à sa pose de repos, puis reprend sa boucle.
-function lacherCarte(el) {
-  el.classList.remove('actif');
-  ['--rx', '--ry', '--dt'].forEach(k => el.style.removeProperty(k));
-  el._repos = null;
-  el.classList.add('revient');
-  clearTimeout(el._revient);
-  el._revient = setTimeout(() => { el._revient = 0; el.classList.remove('revient'); }, 700);
+  el._couches = null;
 }
 const borne = v => Math.min(1, Math.max(0, v));
 function incliner(el, x, y, force) {
   if (!el) return;
-  tenir(el);
-  const [a, b, d] = penche(el, x, y, force || 12), s = el.style;
-  s.setProperty('--rx', a.toFixed(2) + 'deg');
-  s.setProperty('--ry', b.toFixed(2) + 'deg');
-  s.setProperty('--dt', d.toFixed(4));
+  force = force || 12;
+  el.classList.add('actif');
+  const s = el.style;
+  s.setProperty('--rx', ((x - 0.5) * force).toFixed(2) + 'deg');
+  s.setProperty('--ry', ((0.5 - y) * force * 0.85).toFixed(2) + 'deg');
+  s.setProperty('--mx', (x * 100).toFixed(1) + '%');
+  s.setProperty('--my', (y * 100).toFixed(1) + '%');
+  s.setProperty('--o', '1');
 }
 function relacher(el) {
   if (!el) return;
-  if (el.classList.contains('gyro')) lacherVite(el);
-  else if (el.classList.contains('actif')) lacherCarte(el);
+  lacherVite(el);
+  el.classList.remove('actif');
+  ['--rx', '--ry', '--mx', '--my', '--o'].forEach(k => el.style.removeProperty(k));
 }
 const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); if (r.width) (e.pointerType === 'mouse' ? incliner : inclinerVite)(el, borne((e.clientX - r.left) / r.width), borne((e.clientY - r.top) / r.height), force); };
-// Inclinaison rapide (téléphone : gyroscope, doigt), lissée à chaque image en JS : la carte et ses
-// calques sont placés par de simples transformations, rien n'est redessiné.
-const couchesDe = el => el._couches || (el._couches = GLISSE.flatMap(([s, u]) => [...el.querySelectorAll(s)].map(e => [e, u])));
+// Inclinaison rapide (téléphone : gyroscope, doigt). La carte tourne et sa lumière glisse par de
+// simples transformations : rien à redessiner, le mouvement reste fluide même sur un téléphone.
+// Le calque de lumière, agrandi, balaie la carte d'un bord à l'autre comme sous la souris. Le reflet
+// brille d'autant plus que la carte penche : quand on la tient droite, il s'éteint.
+// (% du calque agrandi ; toujours une marge, pour que son bord n'entre jamais dans la carte)
+const BALAYAGE = { 'peu-commune': 24, rare: 24, holo: 24, 'full-art': 24, secrete: 24, '': 18 };
+const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton')], fx: [...el.querySelectorAll('.c3-fx,.c3-etoiles')] });
 function inclinerVite(el, x, y, force) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;
-  if (!el.classList.contains('gyro')) { tenir(el); el.classList.add('gyro'); el._couches = el._repos = null; }
-  const [a, b, d] = penche(el, x, y, force == null ? 12 : force);
-  inn.style.transform = `rotateY(${a.toFixed(2)}deg) rotateX(${b.toFixed(2)}deg) scale(var(--sc,1))`;
-  for (const [e, u] of couchesDe(el)) { const v = (d * u).toFixed(3) + '%'; e.style.transform = `translate(${v},${v})`; }
+  force = force == null ? 12 : force;
+  if (!el.classList.contains('gyro')) { el.classList.add('gyro', 'actif'); el._couches = null; }
+  inn.style.transform = `rotateY(${((x - 0.5) * force).toFixed(2)}deg) rotateX(${((0.5 - y) * force * 0.85).toFixed(2)}deg) scale(var(--sc,1))`;
+  const a = BALAYAGE[el.dataset.r || ''] || 20, c = couchesDe(el);
+  const t = `${((0.5 - x) * 2 * a).toFixed(2)}% ${((0.5 - y) * 2 * a).toFixed(2)}%`;
+  for (const f of c.lum) f.style.translate = t;
+  // l'intensité est posée sur les calques seuls (pas sur la carte : rien d'autre à recalculer)
+  el._o = Math.min(1, Math.hypot(x - 0.5, y - 0.5) * 3.2).toFixed(3);
+  for (const f of c.fx) f.style.setProperty('--o', el._o);
 }
 function lacherVite(el) {
   if (!el || !el.classList.contains('gyro')) return;
   const inn = el.querySelector('.c3-in'); if (inn) inn.style.transform = '';
-  for (const [e] of couchesDe(el)) e.style.transform = '';
-  el.classList.remove('gyro'); el._couches = null;
-  lacherCarte(el);
+  const c = couchesDe(el);
+  for (const f of c.lum) f.style.translate = '';
+  // le reflet s'éteint en douceur : la carte reprend son intensité du moment, puis la laisse retomber
+  el.style.transition = 'none'; el.style.setProperty('--o', el._o || 0); getComputedStyle(el).getPropertyValue('--o'); el.style.transition = '';
+  for (const f of c.fx) f.style.removeProperty('--o');
+  el.classList.remove('gyro', 'actif'); el.style.removeProperty('--o'); el._couches = null;
 }
 
 // Relief au survol de la souris, pour toutes les cartes d'une zone.
@@ -554,7 +484,6 @@ const Gyro = (() => {
   // Chaque mesure donne seulement la pose voulue ; les cartes la rejoignent en douceur, image par image.
   function surOrientation(e) {
     if (e.beta == null || e.gamma == null) return;
-    document.documentElement.classList.add('gyro-actif');   // les cartes ne bougent plus toutes seules
     if (doigt) return;                                        // un doigt tient la grande carte
     const t = performance.now(), c = trouverCible(), el = c ? c[0] : null;
     if (el !== cible) { if (cible) lacherVite(cible); cible = el; force = c ? c[1] : 12; actuel = null; majGroupe(t, true); }
@@ -671,6 +600,12 @@ function rendreApercu() {
   fenCourante = r.fen;
   zone.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r.vb}"${vue === 'recto' ? attrFen(r.fen) : ' data-photo=""'}>${r.svg}${fp ? '<rect x="0" y="0" width="504" height="704" rx="32" fill="none" stroke="#C0392B" stroke-width="1.5" stroke-dasharray="6 5"/>' : ''}</svg>`;
   majFx(ap, vue === 'recto' ? rareteFx(card) : '', card);
+  const ca = $('#caseAgrandir');
+  if (ca && card) {
+    const libre = r.place > 6 || !!card.imageAuto;
+    ca.querySelector('input').disabled = !libre;
+    $('#agrandirNote').textContent = libre ? '' : 'Pas de place libre pour l’instant : le texte remplit le bas de la carte.';
+  }
   const w = vue === 'recto' ? r.warn : [];
   $('#avert').textContent = w.length ? 'Texte trop long : ' + [...new Set(w)].map(k => LIBELLES[k] || k).join(', ') + '. Raccourcis-le, il est déjà à la taille minimale.' : '';
   ap.classList.toggle('alerte', w.length > 0);
@@ -1002,8 +937,13 @@ function editeurCout(i) {
   return `<div class="champ"><span>Coût (clique un badge pour l’ajouter, sur le coût pour l’enlever)</span><div class="cout" data-cout="${i}">${cout.length ? cout.map((tid, j) => `<button type="button" data-suppr="${j}" title="Enlever" aria-label="Enlever ${M.TH[tid] ? M.TH[tid].nom : ''}">${badgeSvg(M.TH[tid] || M.TH.quotidien, 26)}</button>`).join('') : '<span class="vide2">aucun coût</span>'}</div><div class="themes" data-ajcout="${i}">${M.THEMES.map(t => `<button type="button" data-val="${t.id}" title="Ajouter ${t.nom}" aria-label="Ajouter ${t.nom}">${badgeSvg(t, 24)}</button>`).join('')}</div></div>`;
 }
 const pleine = card => ['full-art'].concat(M.RARETES_PLEINES).includes(card.rarete) || !!panoDe(card);
-// La photo (ou la phrase d'une citation) s'agrandit d'elle-même jusqu'au texte : plus de case à cocher.
-function caseAgrandir() { return ''; }
+// Commune, Peu commune, Rare : l'illustration a un cadre classique, de taille fixe. La case lui donne
+// la place que le texte laisse libre, s'il en reste (l'aperçu dit s'il y en a). Holo, Full art,
+// Secrète, panoramas et citations : la photo (ou la phrase) se place d'elle-même.
+function caseAgrandir(card) {
+  if (card.categorie === 'citation' || pleine(card) || card.rarete === 'holo') return '';
+  return `<div class="agrandir" id="caseAgrandir">${champ('Agrandir l’illustration dans la place libre', 'imageAuto', { type: 'check' })}<div class="petit" id="agrandirNote"></div></div>`;
+}
 function blocImage() {
   const card = carteCourante();
   const img = card.image;
@@ -1817,7 +1757,6 @@ function blocFinitions(card) {
   }
   if (cat !== 'theme' && cat !== 'citation') {
     if (pano) h += `<div class="pano-etat"><b>Panorama · carte ${pano.part + 1} sur ${pano.total}</b><span class="petit">La photo et son cadrage sont partagés par les ${pano.total} cartes, rangées côte à côte sur une ligne du classeur.</span><button type="button" class="btn" data-pano="0">Défaire le panorama</button></div>`;
-    else h += `<div class="champ"><span>Panorama : une photo en largeur sur plusieurs cartes</span><div class="ligne"><button type="button" class="btn" data-pano="2">Sur 2 cartes</button><button type="button" class="btn" data-pano="3">Sur 3 cartes</button></div></div>`;
   }
   return h + '</fieldset>';
 }

@@ -405,16 +405,17 @@ function renderBase(card, ctx) {
     if (fullArt) out += fondInterieur(theme, false, p, imageDans(card.image, { x: 22, y: 22, w: 460, h: 660 }, p, theme, { placeholder: 'Ajoute une image (pleine carte)', mini: true }));
     else out += fondInterieur(theme, vif, p);
     // image + cadre
-    let extra = 0, bas = 0;
+    let extra = 0, bas = 0, place = 0;
     if (!fullArt) {
       const z0 = zoneCapacites(card, theme, ink, 37, 430, 357, 196, divider);
       bas = card.petitePhrase ? 0 : 48;
-      extra = Math.max(0, Math.floor(196 - z0.h - (z0.h ? 2 : -4))) + bas;
+      place = Math.max(0, Math.floor(196 - z0.h - (z0.h ? 2 : -4))) + bas;
+      if (holo || card.imageAuto) extra = place;
     }
     // Holo : la photo sans cadre, sur toute la largeur, du haut de la carte jusqu'au bas du cadre des autres
     const fenM = holo ? { x: 22, y: 22, w: 460, h: 310 + extra } : { x: 43, y: 88, w: 418, h: 238 + extra };
     if (!fullArt) {
-      if (holo) out += fonduBasHolo(p, fenM, `<g clip-path="url(#${p}int)">${imageDans(card.image, fenM, p, theme)}</g>`);
+      if (holo) out += photoHolo(p, fenM, `<g clip-path="url(#${p}int)">${imageDans(card.image, fenM, p, theme)}</g>`);
       else out += imageDans(card.image, fenM, p, theme) + cadreRarete(card, 37, 82, 430, 250 + extra, 0, p);
       if (card.promo) out += bandeauPromo(holo ? { x: 22, y: 86, w: 460, h: fenM.h - 64 } : fenM, p);
     }
@@ -491,7 +492,7 @@ function renderBase(card, ctx) {
       }
     }
     const libre = fullArt ? libreFA : holo ? { x: 22, y: 36 + hh, w: 460, h: fenM.y + fenM.h - (card.infos ? 14 : 4) - 36 - hh } : { x: fenM.x, y: fenM.y, w: fenM.w, h: fenM.h - (card.infos ? 6 : 0) };
-    return { svg: out, warn, fen: fullArt ? { x: 22, y: 22, w: 460, h: 660 } : fenM, tampon: fullArt ? tamponFA : null, libre };
+    return { svg: out, warn, fen: fullArt ? { x: 22, y: 22, w: 460, h: 660 } : fenM, tampon: fullArt ? tamponFA : null, libre, place: fullArt || holo ? 0 : place };
   }
 
   // ---------- Atouts : objet, lieu, personnage, citation ----------
@@ -584,7 +585,8 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
   const citVide = isCit && !tete.length && !chosen.parts.length;
   // citation longue : la boîte de la phrase grandit d'elle-même quand le panneau du bas a de la place
   const citLongue = isCit && !fullArt && !card.imageAuto && fitBlock(card.citation && card.citation.phrase || '', fnt('F', 600, 30), 30, 18, 298, 5, 1.18, 190).f.size < 24;
-  const extra = !fullArt || citPleine ? Math.max(0, Math.floor(panneauBas - panneauStd - (citVide ? -8 : besoin))) : 0;
+  const place = !fullArt || citPleine ? Math.max(0, Math.floor(panneauBas - panneauStd - (citVide ? -8 : besoin))) : 0;
+  const extra = isCit || card.rarete === 'holo' || card.imageAuto ? place : 0;
   const pTop = citVide ? panneauBas : pleine || citPhoto ? Math.max(topMin, panneauBas - besoin) : panneauStd + extra;
   const pH = panneauBas - pTop;
 
@@ -609,7 +611,7 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
     if (!citPleine) {
       if (!holo) out += cadreRarete(card, 37, 94, 430, 254 + extra, 10.5, p);
       const feuille = `<defs><pattern id="${p}lig" width="10" height="26" patternUnits="userSpaceOnUse" y="${box.y + 8}"><rect width="10" height="1.5" fill="${C.c}" fill-opacity="0.14"/></pattern></defs><rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="#FFFDF8"/><rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="url(#${p}lig)"/>`;
-      out += holo ? fonduBasHolo(p, fen, feuille) : feuille;
+      out += holo ? photoHolo(p, fen, feuille) : feuille;
     }
     // guillemets dans les coins, hors de la colonne de texte
     const gf = fnt('F', 700, 96);
@@ -622,7 +624,7 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
     if (!citPleine && !holo) out += `<rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="none" stroke="#F5F7F9" stroke-width="1.5"/>`;
     if (card.promo) out += bandeauPromo(citPleine ? { x: 22, y: 110, w: 460, h: 572 } : promoBox, p);
   } else if (!fullArt) {
-    if (holo) out += fonduBasHolo(p, fen, `<g clip-path="url(#${p}int)">${imageDans(card.image, fen, p, { c: C.c })}</g>`);
+    if (holo) out += photoHolo(p, fen, `<g clip-path="url(#${p}int)">${imageDans(card.image, fen, p, { c: C.c })}</g>`);
     else out += cadreRarete(card, 37, 94, 430, 254 + extra, 10.5, p) + imageDans(card.image, Object.assign({ rx: 6 }, fen), p, { c: C.c }) +
       `<rect x="${fen.x}" y="${fen.y}" width="${fen.w}" height="${fen.h}" rx="6" fill="none" stroke="#F5F7F9" stroke-width="1.5"/>`;
     if (card.promo) out += bandeauPromo(promoBox, p);
@@ -673,7 +675,7 @@ function renderAtout(card, ctx, p, out, fullArt, rare, warn) {
   out += pied(card, ctx, 37, 430, 671.5, null, slate);
   const tamponA = isCit ? (citPleine ? { x: 405, y: 136 + (citVide ? panneauBas - 152 : 300 + extra) - 48, echelle: 0.82 } : { x: fen.x + fen.w - 62, y: fen.y + fen.h - 50, echelle: 0.82 }) : pleine ? { x: 376, y: Math.max(160, Math.min(220, (124 + pTop - 34) / 2)) } : null;
   const libre = isCit ? null : pleine ? { x: 22, y: 124, w: 460, h: pTop - 34 - 124 } : { x: fen.x, y: 122, w: fen.w, h: fen.y + fen.h - (card.infos ? 32 : 6) - 122 };
-  return { svg: out, warn, fen: isCit ? (citPleine ? null : fen) : (pleine ? { x: 22, y: 22, w: 460, h: 660 } : fen), tampon: tamponA, libre };
+  return { svg: out, warn, fen: isCit ? (citPleine ? null : fen) : (pleine ? { x: 22, y: 22, w: 460, h: 660 } : fen), tampon: tamponA, libre, place: isCit || pleine || holo ? 0 : place };
 }
 
 // ================= Verso =================
@@ -840,16 +842,16 @@ const ARC_STOPS = '<stop offset="0" stop-color="#FF7AB6"/><stop offset="0.25" st
 // --- Petits outils ---
 const TS = (x, y, str, f, fill, o) => T(x, y + 2, str, f, 'rgba(0,0,0,0.5)', o) + T(x, y, str, f, fill, o);
 // Fondus de la couleur de la carte sous le texte posé sur la photo (Secrète, panorama). Ils suivent la
-// hauteur du texte : en haut, ils s'arrêtent peu après la dernière ligne de l'en-tête ; en bas, ils
-// commencent peu avant la première ligne du texte de jeu. La photo reste visible au maximum.
+// hauteur du texte et restent serrés autour : en haut, ils s'éteignent juste sous la dernière ligne de
+// l'en-tête ; en bas, ils naissent juste au-dessus du filet du texte de jeu. La photo reste visible au maximum.
 function fonduHaut(p, id, yTexte, col, a, x, w) {
-  const y1 = yTexte + 48, k = v => f1(Math.max(0, v - 22) / (y1 - 22));
-  return `<defs><linearGradient id="${p}${id}" x1="0" y1="22" x2="0" y2="${f1(y1)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${col}" stop-opacity="${a}"/><stop offset="${k(yTexte - 40)}" stop-color="${col}" stop-opacity="${f1(a * 0.75)}"/><stop offset="${k(yTexte)}" stop-color="${col}" stop-opacity="${f1(a * 0.45)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>` +
+  const y1 = yTexte + 22, k = v => f1(Math.max(0, v - 22) / (y1 - 22));
+  return `<defs><linearGradient id="${p}${id}" x1="0" y1="22" x2="0" y2="${f1(y1)}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${col}" stop-opacity="${a}"/><stop offset="${k(yTexte - 34)}" stop-color="${col}" stop-opacity="${f1(a * 0.78)}"/><stop offset="${k(yTexte - 4)}" stop-color="${col}" stop-opacity="${f1(a * 0.5)}"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>` +
     `<g clip-path="url(#${p}int)"><rect x="${x}" y="22" width="${w}" height="${f1(y1 - 22)}" fill="url(#${p}${id})"/></g>`;
 }
 function fonduBas(p, id, yPlein, col, a, x, w) {
-  const y0 = Math.max(22, yPlein - 110), k = v => f1(Math.max(0, v - y0) / (682 - y0));
-  return `<defs><linearGradient id="${p}${id}" x1="0" y1="${f1(y0)}" x2="0" y2="682" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${col}" stop-opacity="0"/><stop offset="${k(yPlein - 50)}" stop-color="${col}" stop-opacity="${f1(a * 0.45)}"/><stop offset="${k(yPlein)}" stop-color="${col}" stop-opacity="${f1(a * 0.82)}"/><stop offset="1" stop-color="${col}" stop-opacity="${a}"/></linearGradient></defs>` +
+  const y0 = Math.max(22, yPlein - 58), k = v => f1(Math.max(0, v - y0) / (682 - y0));
+  return `<defs><linearGradient id="${p}${id}" x1="0" y1="${f1(y0)}" x2="0" y2="682" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${col}" stop-opacity="0"/><stop offset="${k(yPlein - 26)}" stop-color="${col}" stop-opacity="${f1(a * 0.5)}"/><stop offset="${k(yPlein - 4)}" stop-color="${col}" stop-opacity="${f1(a * 0.84)}"/><stop offset="${k(yPlein + 30)}" stop-color="${col}" stop-opacity="${a}"/><stop offset="1" stop-color="${col}" stop-opacity="${a}"/></linearGradient></defs>` +
     `<g clip-path="url(#${p}int)"><rect x="${x}" y="${f1(y0)}" width="${w}" height="${f1(682 - y0)}" fill="url(#${p}${id})"/></g>`;
 }
 const etoile4 = (x, y, k, fill, o) => `<path d="M${f1(x)} ${f1(y - k)}Q${f1(x)} ${f1(y)} ${f1(x + k)} ${f1(y)}Q${f1(x)} ${f1(y)} ${f1(x)} ${f1(y + k)}Q${f1(x)} ${f1(y)} ${f1(x - k)} ${f1(y)}Q${f1(x)} ${f1(y)} ${f1(x)} ${f1(y - k)}Z" fill="${fill}" fill-opacity="${o == null ? 1 : o}"/>`;
@@ -915,14 +917,12 @@ function bordureRarete(card, p, o) {
   }
 }
 const LISERES = { commune: ['#FFFFFF', '#C6B58C'], 'peu-commune': ['#FFFFFF', '#717B87'], rare: ['#FFF8E6', '#9C8452'], holo: ['#FFFFFF', '#B89A5E'], 'full-art': ['#FFFFFF', '#C8AE7E'], secrete: ['#FFFFFF', null] };
-// Holo : la photo n'a pas de cadre ; son bord bas est un filet blanc et irisé, avec une ombre douce
-// Holo : le bas de la photo se fond dans la carte sur 2 mm, sans bord net (la Full art, au-dessus,
-// n'a plus de bord du tout). contenu = la photo (ou la feuille d'une citation), déjà découpée.
-function fonduBasHolo(p, fen, contenu) {
-  // un seul dégradé, du haut de la carte au bas de la photo (pas de raccord visible entre deux formes)
-  const y1 = fen.y + fen.h, y0 = y1 - 16, id = p + 'hfb', k = v => f1((v + 24) / (y1 + 24));
-  return `<defs><linearGradient id="${id}g" gradientUnits="userSpaceOnUse" x1="0" y1="-24" x2="0" y2="${f1(y1)}"><stop offset="${k(y0)}" stop-color="#FFFFFF"/><stop offset="${k(y0 + 7.2)}" stop-color="#C2C2C2"/><stop offset="${k(y0 + 12.8)}" stop-color="#474747"/><stop offset="1" stop-color="#000000"/></linearGradient>` +
-    `<mask id="${id}" maskUnits="userSpaceOnUse" x="-24" y="-24" width="552" height="752"><rect x="-24" y="-24" width="552" height="${f1(y1 + 24)}" fill="url(#${id}g)"/></mask></defs><g mask="url(#${id})">${contenu}</g>`;
+// Holo : la photo n'a pas de cadre ; son bas est une vraie séparation : un filet blanc et irisé, avec
+// une ombre douce dessous. contenu = la photo (ou la feuille d'une citation), déjà découpée.
+function photoHolo(p, fen, contenu) {
+  const y = fen.y + fen.h;
+  return contenu + `<defs>${degrade(p, 'bph', ['#FF9ACB', '#FFE08A', '#9EEFC2', '#9AD2FF', '#C7A6FF'], 1, 0)}<linearGradient id="${p}bpo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A1E08" stop-opacity="0.24"/><stop offset="1" stop-color="#2A1E08" stop-opacity="0"/></linearGradient></defs>` +
+    `<g clip-path="url(#${p}int)"><rect x="22" y="${f1(y + 1.5)}" width="460" height="8" fill="url(#${p}bpo)"/><rect x="22" y="${f1(y - 2)}" width="460" height="3.5" fill="#FFFFFF"/><rect x="22" y="${f1(y - 1.25)}" width="460" height="2" fill="url(#${p}bph)"/></g>`;
 }
 // Cadre de la photo des cartes à cadre : de la matière de la rareté
 function cadreRarete(card, x, y, w, h, rx, p) {
