@@ -1870,13 +1870,26 @@ async function recap() {
   O.etat = 'fini'; O.occupe = false;
   $('#ouverture').classList.add('fini');
   const n = O.cartes.length, j = O.jeton;
-  $('#oScene').innerHTML = `<div class="o-recap" id="oRecap">${O.cartes.map(c => htmlCarte(c, '', { vivant: true, attrs: ' role="button" tabindex="0"' })).join('')}</div>`;
+  // Les morceaux d'un panorama restent ensemble, dans l'ordre, sur une même rangée.
+  const vus = new Set(), suite = [];
+  O.cartes.forEach(c => {
+    const p = panoDe(c); if (!p) { suite.push(c); return; }
+    if (vus.has(p.groupe)) return; vus.add(p.groupe);
+    suite.push(...O.cartes.filter(x => (panoDe(x) || {}).groupe === p.groupe).sort((a, b) => panoDe(a).part - panoDe(b).part));
+  });
+  const mob = estMobile(), gap = mob ? 12 : 22, maxPano = Math.max(0, ...suite.map(c => (panoDe(c) || {}).total || 0));
+  // Avec un panorama, rangées de 3 (ou 6) comme dans le classeur : l'ordre de la collection y est déjà calé.
+  const cols = maxPano ? (!mob && n > 9 ? 6 : 3) : Math.ceil(n / Math.ceil(n / (mob ? 3 : 5)));
+  const cases = [];
+  suite.forEach(c => { const p = panoDe(c); if (p && p.part === 0 && (cases.length % cols) + p.total > cols) while (cases.length % cols) cases.push(null); cases.push(c); });
+  const rangs = Math.ceil(cases.length / cols);
+  O.recapIds = suite.map(c => c.id);
+  $('#oScene').innerHTML = `<div class="o-recap" id="oRecap">${cases.map(c => c ? htmlCarte(c, '', { vivant: true, attrs: ' role="button" tabindex="0"' }) : '<div class="o-vide" aria-hidden="true"></div>').join('')}</div>`;
   $('#oAide').innerHTML = `${n} carte${n > 1 ? 's' : ''} dans ce booster`;
   const prepa = S.series[O.k] && S.series[O.k].prepa;
   $('#oActions').innerHTML = '<button class="btn" type="button" data-act="etagere">Retour à l’étagère</button>' + (prepa ? '' : '<button class="btn" type="button" data-act="classeur">Voir dans le classeur</button>') + '<button class="btn primaire" type="button" data-act="atelier">Modifier la collection</button>';
   // Des cartes aussi grandes que possible, en rangées équilibrées (6 cartes : 2 rangées de 3).
-  const sc = $('#oScene'), mob = estMobile(), gap = mob ? 12 : 22;
-  const rangs = Math.ceil(n / (mob ? 3 : 5)), cols = Math.ceil(n / rangs);
+  const sc = $('#oScene');
   const larg = Math.floor(Math.max(mob ? 90 : 120, Math.min(mob ? 160 : 250, (sc.clientWidth - 48 - (cols - 1) * gap) / cols, ((sc.clientHeight - 90 - (rangs - 1) * gap) / rangs) * 504 / 704)));
   $('#oRecap').style.gridTemplateColumns = `repeat(${cols},${larg}px)`;
   const items = $$('#oRecap .c3');
@@ -1890,7 +1903,7 @@ async function recap() {
 }
 $('#oScene').addEventListener('click', e => {
   const m = e.target.closest('#oRecap .c3');
-  if (m) { ouvrirLoupe(m.dataset.id, O.cartes.map(c => c.id), m, { trouver: id => $(`#oRecap .c3[data-id="${CSS.escape(id)}"]`) }); return; }
+  if (m) { ouvrirLoupe(m.dataset.id, O.recapIds || O.cartes.map(c => c.id), m, { trouver: id => $(`#oRecap .c3[data-id="${CSS.escape(id)}"]`) }); return; }
   if (O.etat !== 'fini') avancer();
 });
 brancherRelief($('#oScene'), c3Dessus, 16);
