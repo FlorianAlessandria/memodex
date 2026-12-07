@@ -115,10 +115,11 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3[data-r^=gravure] .c3-pail{background-image:radial-gradient(circle,#fffbe8 0 .9px,transparent 1.6px),repeating-linear-gradient(45deg,rgba(255,255,255,0) 0 3px,rgba(255,244,205,.5) 3px 4px);background-repeat:repeat;background-size:23px 27px,auto}
 .c3[data-r^=gravure] .c3-cp{mix-blend-mode:overlay}
 /* secrète : le prisme, arc-en-ciel vif, éclats blancs et étoiles qui scintillent */
-.c3[data-r=secrete] .c3-cf{mix-blend-mode:color;opacity:calc(.16 + var(--o) * .24)}
+.c3[data-r=secrete] .c3-cf{mix-blend-mode:color;opacity:calc(.08 + var(--o) * .22)}
 .c3[data-r=secrete] .c3-foil{background-image:repeating-linear-gradient(110deg,hsl(0 90% 60%) 0%,hsl(50 95% 55%) 3%,hsl(120 80% 50%) 6%,hsl(190 90% 55%) 9%,hsl(260 85% 65%) 12%,hsl(320 90% 62%) 15%,hsl(360 90% 60%) 18%);background-size:150% 150%}
-.c3[data-r=secrete] .c3-pail{background-image:radial-gradient(circle,#fff 0 1.2px,rgba(200,180,255,.35) 1.7px,transparent 2.4px),radial-gradient(circle,#fff 0 .8px,transparent 1.4px);background-repeat:repeat;background-size:21px 25px,13px 17px;background-position:0 0,6px 9px}
-.c3[data-r=secrete] .c3-cp{mix-blend-mode:screen}
+.c3[data-r=secrete] .c3-pail{background-image:radial-gradient(circle,#fff 0 1.2px,rgba(200,180,255,.35) 1.7px,transparent 2.4px),radial-gradient(circle,#fff 0 .8px,transparent 1.4px);background-repeat:repeat;background-size:33px 39px,23px 27px;background-position:0 0,6px 9px}
+.c3[data-r=secrete] .c3-cp{mix-blend-mode:screen;opacity:calc(.2 + var(--o) * .35)}
+.c3[data-r=secrete] .c3-cf,.c3[data-r=secrete] .c3-cp{-webkit-mask:radial-gradient(ellipse 62% 58% at 50% 50%,rgba(0,0,0,.3) 60%,#000 100%);mask:radial-gradient(ellipse 62% 58% at 50% 50%,rgba(0,0,0,.3) 60%,#000 100%)}
 .c3[data-r=secrete] .c3-etoiles path{fill:#FFFFFF;stroke:rgba(150,110,200,.55)}
 /* reverse : tout brille sauf la photo */
 .c3[data-r=reverse] .c3-cf{mix-blend-mode:color;opacity:calc(.26 + var(--o) * .28)}

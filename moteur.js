@@ -789,7 +789,7 @@ function boosterTrait(graine) {
 }
 
 // ================= Raretés et options (décembre 2026) =================
-// Bordure par rareté, Full art gravé, Illustration, Illustration spéciale, Gravure, Secrète (prisme),
+// Bordure par rareté, Full art, Illustration, Illustration spéciale, Gravure, Secrète (prisme),
 // options Reverse à motif, Tampon et Panorama. Ce bloc est inséré dans moteur.js par editeur_v2.py.
 const PLEINE = { x: 22, y: 22, w: 460, h: 660 };
 const RARETES_SECRETES = ['illustration', 'illustration-speciale', 'gravure', 'secrete'];
@@ -873,21 +873,8 @@ function arcOverlay(p, a) {
   return `<defs><linearGradient id="${p}arc" x1="0" y1="0" x2="1" y2="1">${ARC_STOPS}</linearGradient></defs><rect x="22" y="22" width="460" height="660" clip-path="url(#${p}int)" fill="url(#${p}arc)" style="mix-blend-mode:color"${a ? ` opacity="${a}"` : ''}/><rect x="22" y="22" width="460" height="660" clip-path="url(#${p}int)" fill="url(#${p}arc)" opacity="0.12"/>`;
 }
 
-// --- Full art gravé : décor gravé autour de la photo, bandeaux en verre dépoli ---
-function gravureCadre(col, p) {
-  let s = `<g clip-path="url(#${p}int)">`;
-  s += `<rect x="30" y="30" width="444" height="644" rx="8" fill="none" stroke="#FFFFFF" stroke-opacity="0.9" stroke-width="2.4"/><rect x="30" y="30" width="444" height="644" rx="8" fill="none" stroke="${col}" stroke-width="1.2"/><rect x="37" y="37" width="430" height="630" rx="5" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="1.3" stroke-dasharray="1 6" stroke-linecap="round"/>`;
-  const fil = (x, y, sx, sy) => {
-    const P = (a, b) => `${f1(x + sx * a)} ${f1(y + sy * b)}`;
-    return `<path d="M${P(0, 64)}C${P(0, 30)} ${P(8, 10)} ${P(34, 4)}C${P(50, 0)} ${P(64, 4)} ${P(74, 0)}M${P(4, 40)}C${P(10, 26)} ${P(22, 18)} ${P(36, 18)}C${P(46, 18)} ${P(48, 30)} ${P(40, 32)}C${P(32, 34)} ${P(30, 26)} ${P(34, 24)}M${P(40, 4)}C${P(26, 12)} ${P(18, 24)} ${P(18, 36)}" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>` +
-      `<path d="M${P(0, 64)}C${P(0, 30)} ${P(8, 10)} ${P(34, 4)}C${P(50, 0)} ${P(64, 4)} ${P(74, 0)}" fill="none" stroke="${col}" stroke-width="1" stroke-linecap="round"/><circle cx="${f1(x + sx * 74)}" cy="${f1(y)}" r="2.6" fill="#FFFFFF"/><circle cx="${f1(x)}" cy="${f1(y + sy * 64)}" r="2.6" fill="#FFFFFF"/>`;
-  };
-  s += fil(44, 130, 1, 1) + fil(460, 130, -1, 1) + fil(44, 440, 1, -1) + fil(460, 440, -1, -1);
-  [190, 285, 380].forEach(y => { [30, 474].forEach(x => { s += `<path d="M${x} ${y - 9}l7 9-7 9-7-9z" fill="#FFFFFF" stroke="${col}" stroke-width="1"/>`; }); });
-  let r = 7; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
-  for (let i = 0; i < 14; i++) { const side = i % 2, x = side ? 410 + rnd() * 54 : 40 + rnd() * 54, y = 150 + rnd() * 280, k = 4 + rnd() * 8; s += etoile4(x, y, k, '#FFFFFF', f1(0.7 + rnd() * 0.3)); }
-  return s + '</g>';
-}
+// --- Full art : la photo seule, bandeaux en verre dépoli (sans ornements) ---
+function gravureCadre() { return ''; }
 function panneauVerre(p, x, y, w, h, rx, img, theme, alpha, col) {
   const id = p + 'vr' + uniq();
   if (!img || !img.data) return `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" rx="${rx}" fill="${col || '#FFF8E6'}" fill-opacity="0.88" stroke="#FFFFFF" stroke-width="1.5"/>`;
@@ -1088,15 +1075,11 @@ function rendreSecrete(card, ctx, p) {
   for (let i = 0; i < 18; i++) { const bord = rnd(); const x = bord < 0.5 ? (rnd() < 0.5 ? rnd() * 18 - 4 : 490 + rnd() * 18) : rnd() * 504, y = bord < 0.5 ? rnd() * 704 : (rnd() < 0.5 ? rnd() * 18 - 4 : 690 + rnd() * 18); out += etoile4(x, y, 3 + rnd() * 5, '#FFFFFF', 0.95); }
   out += `<rect x="9" y="9" width="486" height="686" rx="25" fill="none" stroke="#FFFFFF" stroke-width="2.6"/><rect x="12" y="12" width="480" height="680" rx="23" fill="none" stroke="url(#${p}arcx)" stroke-width="1.6"/><rect x="15" y="15" width="474" height="674" rx="21" fill="none" stroke="#E8C46A" stroke-opacity="0.8" stroke-width="0.9"/>`;
   out += fondInterieur(theme, false, p, isCit && !aImage ? fondCitation(C, p) : imageDans(card.image, PLEINE, p, atout ? { c: C.c } : theme, { placeholder: 'Ajoute une image (pleine carte)' }));
-  // photo cristallisée : mosaïque légère de facettes irisées + traits de lumière
-  let mos = ''; const pas = 46;
-  for (let yy = 22; yy < 682; yy += pas) for (let xx = 22; xx < 482; xx += pas) {
-    mos += `<path d="M${xx} ${yy}H${xx + pas}V${yy + pas}Z" fill="#FFFFFF" fill-opacity="${f1(0.02 + rnd() * 0.08)}"/><path d="M${xx} ${yy}V${yy + pas}H${xx + pas}Z" fill="url(#${p}arcx)" fill-opacity="${f1(0.02 + rnd() * 0.09)}"/>`;
-  }
-  out += `<g clip-path="url(#${p}int)">${mos}<path d="M22 420L482 120V200L22 500Z" fill="#FFFFFF" fill-opacity="0.16"/><path d="M22 560L482 300V318L22 578Z" fill="url(#${p}arcx)" fill-opacity="0.22"/></g>`;
   const eclat = (x, y, sx, sy) => `<path d="M${x} ${y}l${sx * 90} ${sy * 12}l${-sx * 40} ${sy * 30}z M${x} ${y}l${sx * 14} ${sy * 95}l${sx * 30} ${-sy * 45}z M${x} ${y}l${sx * 70} ${sy * 70}l${-sx * 10} ${-sy * 38}z" fill="#FFFFFF" fill-opacity="0.45" stroke="#FFFFFF" stroke-width="1.4"/><path d="M${x} ${y}l${sx * 70} ${sy * 70}" stroke="url(#${p}arcx)" stroke-width="2"/>`;
-  out += `<g clip-path="url(#${p}int)">${eclat(22, 22, 1, 1)}${eclat(482, 22, -1, 1)}${eclat(22, 682, 1, -1)}${eclat(482, 682, -1, -1)}</g>`;
-  for (let i = 0; i < 12; i++) { const side = i % 2, x = side ? 420 + rnd() * 50 : 34 + rnd() * 50, y = 140 + rnd() * 300; out += etoile4(x, y, 3 + rnd() * 6, '#FFFFFF', 0.9); }
+  // éclats de cristal dans les angles seulement, petits, pour laisser la photo respirer
+  const coin = (x, y, sx, sy) => `<g transform="translate(${x} ${y}) scale(${sx * 0.5} ${sy * 0.5})">${eclat(0, 0, 1, 1)}</g>`;
+  out += `<g clip-path="url(#${p}int)">${coin(22, 22, 1, 1)}${coin(482, 22, -1, 1)}${coin(22, 682, 1, -1)}${coin(482, 682, -1, -1)}</g>`;
+  for (let i = 0; i < 6; i++) { const side = i % 2, x = side ? 452 + rnd() * 18 : 34 + rnd() * 18, y = 150 + rnd() * 260; out += etoile4(x, y, 2.5 + rnd() * 3.5, '#FFFFFF', 0.85); }
   const ink = '#2B2440';
   out += panneauVerre(p, 36, 34, 432, 54, 27, card.image, theme, 0.62, '#FFFFFF');
   const nf = fitLine(card.nom || '', fnt('F', 700, 28), 28, 17, atout ? 270 : 280);

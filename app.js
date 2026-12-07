@@ -332,7 +332,7 @@ const rareteFx = c => {
 };
 // la zone de la photo (le reverse brille partout sauf sur elle) : m = moment, a = atout, t = carte thème
 const fenDe = c => (!c ? '' : c.categorie === 'moment' ? 'm' : c.categorie === 'theme' ? 't' : 'a');
-const NOMS_FX = { rare: 'Rare', holo: 'Holo', 'full-art': 'Full art gravé', secrete: 'Carte secrète !', promo: 'Promo' };
+const NOMS_FX = { rare: 'Rare', holo: 'Holo', 'full-art': 'Full art', secrete: 'Carte secrète !', promo: 'Promo' };
 const ETOILES_SVG = (() => {
   let s = '', g = 11;
   const alea = () => { g = (g * 9301 + 49297) % 233280; return g / 233280; };
@@ -1068,7 +1068,7 @@ function carteExempleDe(cat, rarete, extra) {
 const svgExemple = (c, p, numero) => arrondir(p, M.renderCard(c, { p, numero: numero || 'EXEMPLE · 001/009', mois: new Date().getMonth() + 1 }).svg);
 
 // ================= Atelier : la rareté choisie en voyant la carte =================
-const RAR_COURTS = { commune: 'Commune', 'peu-commune': 'Peu commune', rare: 'Rare', holo: 'Holo', 'full-art': 'Full art gravé', illustration: 'Illustration', 'illustration-speciale': 'Illustr. spéciale', gravure: 'Gravure', secrete: 'Secrète' };
+const RAR_COURTS = { commune: 'Commune', 'peu-commune': 'Peu commune', rare: 'Rare', holo: 'Holo', 'full-art': 'Full art', illustration: 'Illustration', 'illustration-speciale': 'Illustr. spéciale', gravure: 'Gravure', secrete: 'Secrète' };
 function blocRaretes(card) {
   return `<div class="champ"><span>Rareté — touche une carte pour l’essayer</span><div class="galerie-rar" id="galRar">${M.RARETES.map(r => `<button type="button" data-rar="${r.id}" class="${card.rarete === r.id ? 'on' : ''}"><span class="vig"></span><span class="nom">${RAR_COURTS[r.id] || r.nom}</span></button>`).join('')}</div></div>`;
 }
