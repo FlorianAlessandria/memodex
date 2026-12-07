@@ -171,11 +171,13 @@ function bandeauPromo(box, p) {
   let d = '';
   for (let i = 0; i < 2 * n; i++) { const a = Math.PI * i / n - Math.PI / 2, k = i % 2 ? 29.6 : 33.5; d += (i ? 'L' : 'M') + f1(Math.cos(a) * k) + ' ' + f1(Math.sin(a) * k); }
   let e = '';
-  for (let i = 0; i < 10; i++) { const a = Math.PI * i / 5 - Math.PI / 2, k = i % 2 ? 3.3 : 7.8; e += (i ? 'L' : 'M') + f1(Math.cos(a) * k) + ' ' + f1(Math.sin(a) * k - 7); }
+  for (let i = 0; i < 10; i++) { const a = Math.PI * i / 5 - Math.PI / 2, k = i % 2 ? 2.7 : 6.4; e += (i ? 'L' : 'M') + f1(Math.cos(a) * k) + ' ' + f1(Math.sin(a) * k - 8.5); }
+  // « PROMO » tient dans l'anneau doré : sa largeur est mesurée et réduite si besoin
+  const pf = fitLine('PROMO', fnt('F', 700, 9.6, false, 0.9), 9.6, 7, 34).f;
   return `<defs><linearGradient id="${p}mpo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF3C4"/><stop offset="0.45" stop-color="#E8C46A"/><stop offset="1" stop-color="#A87F2A"/></linearGradient></defs>` +
     `<g transform="translate(${f1(cx)} ${f1(cy)}) rotate(-12)"><path d="${d}Z" fill="#2A0E18" fill-opacity="0.28" transform="translate(0 2.5)"/><path d="${d}Z" fill="url(#${p}mpo)" stroke="#8A6A22" stroke-width="0.8"/>` +
-    `<circle r="24.5" fill="#6A2F45"/><circle r="21.6" fill="none" stroke="#E8C46A" stroke-width="1.2"/><path d="${e}Z" fill="#FFE7A8"/>` +
-    T(0, 12.5, 'PROMO', fnt('F', 700, 10.5, false, 1.4), '#FFE7A8', { anchor: 'middle' }) + `</g>`;
+    `<circle r="25.5" fill="#6A2F45"/><circle r="22.8" fill="none" stroke="#E8C46A" stroke-width="1.2"/><path d="${e}Z" fill="#FFE7A8"/>` +
+    T(0, 9.8, 'PROMO', pf, '#FFE7A8', { anchor: 'middle' }) + `</g>`;
 }
 function plaqueInfos(text, cx, y, maxW) {
   const r = fitLine(text, fnt('N', 800, 12.5, true), 12.5, 10, maxW - 44);
