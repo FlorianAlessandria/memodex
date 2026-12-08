@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="memodex-version" content="1875a8f3f1">
+<meta name="memodex-version" content="6d02a892bc">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#22305A">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -111,15 +111,15 @@ body[data-vue=atelier] #vAtelier{display:grid}
    sur la carte ; on la devine à peine, et le reflet la révèle en passant : elle est vue à travers une
    bande qui suit le reflet. Sa taille suit celle de la carte (unités cqw). */
 .c3-ct{container-type:inline-size}
-.c3-ct i{position:absolute;inset:-25%;display:block;-webkit-mask:linear-gradient(115deg,transparent 30%,#000 44%,#000 56%,transparent 70%) var(--mx) var(--my)/200% 200% no-repeat,linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.14));mask:linear-gradient(115deg,transparent 30%,#000 44%,#000 56%,transparent 70%) var(--mx) var(--my)/200% 200% no-repeat,linear-gradient(rgba(0,0,0,.14),rgba(0,0,0,.14))}
+.c3-ct i{position:absolute;inset:-25%;display:block;-webkit-mask:linear-gradient(115deg,transparent 30%,#000 44%,#000 56%,transparent 70%) var(--mx) var(--my)/200% 200% no-repeat,linear-gradient(rgba(0,0,0,.06),rgba(0,0,0,.06));mask:linear-gradient(115deg,transparent 30%,#000 44%,#000 56%,transparent 70%) var(--mx) var(--my)/200% 200% no-repeat,linear-gradient(rgba(0,0,0,.06),rgba(0,0,0,.06))}
 .c3-ct b{position:absolute;inset:16.667%;display:block;background-repeat:repeat}
-.c3[data-r=holo] .c3-ct{mix-blend-mode:overlay;opacity:calc(.55 + var(--o) * .45)}
+.c3[data-r=holo] .c3-ct{mix-blend-mode:overlay;opacity:calc(.3 + var(--o) * .35)}
 .c3[data-r=holo] .c3-ct b{background-size:40cqw 40cqw}
-.c3[data-r=full-art] .c3-ct{mix-blend-mode:overlay;opacity:calc(.5 + var(--o) * .45)}
+.c3[data-r=full-art] .c3-ct{mix-blend-mode:overlay;opacity:calc(.28 + var(--o) * .32)}
 .c3[data-r=full-art] .c3-ct b{background-size:15.333cqw 7.667cqw}
-.c3[data-r=secrete] .c3-ct{mix-blend-mode:overlay;opacity:calc(.32 + var(--o) * .45)}
+.c3[data-r=secrete] .c3-ct{mix-blend-mode:overlay;opacity:calc(.2 + var(--o) * .3)}
 .c3[data-r=secrete] .c3-ct b{background-size:8cqw 8cqw}
-.c3[data-promo] .c3-ct{mix-blend-mode:overlay;opacity:calc(.6 + var(--o) * .4)}
+.c3[data-promo] .c3-ct{mix-blend-mode:overlay;opacity:calc(.35 + var(--o) * .35)}
 .c3[data-promo] .c3-ct b{background-size:20cqw 20cqw}
 /* Les cartes en vue (et l'aperçu de l'atelier) : à partir de la holo, la lumière dérive très lentement
    d'elle-même (gérée par la carte graphique) ; sur la secrète, un éclair traverse la carte de temps en
@@ -789,9 +789,9 @@ dialog.nouv .nv-rangee svg{width:84px;border-radius:5px}
 .galerie-rar{width:100%;max-width:100%}
 dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 </style>
-<script src="polices.js?v=1875a8f3f1"></script>
-<script src="donnees.js?v=1875a8f3f1"></script>
-<script src="moteur.js?v=1875a8f3f1"></script>
+<script src="polices.js?v=6d02a892bc"></script>
+<script src="donnees.js?v=6d02a892bc"></script>
+<script src="moteur.js?v=6d02a892bc"></script>
 </head>
 <body data-vue="etagere">
 <div class="app">
@@ -999,8 +999,8 @@ dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 <div id="tourner" aria-hidden="true"><svg viewBox="0 0 64 64" width="64" height="64"><rect x="20" y="8" width="24" height="44" rx="5" fill="none" stroke="#E8C46A" stroke-width="3.5"/><circle cx="32" cy="46" r="2.2" fill="#E8C46A"/><path d="M50 22a20 20 0 0 1 4 12" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round"/><path d="M54.5 28l-.5 6.5-5.5-3.5" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Tourne ton téléphone</b><span>Mémodex s’utilise en portrait.</span></div>
 <div id="toast" hidden><span id="toastTxt"></span><button type="button" id="toastAction">Annuler</button></div>
 <div id="print-root"></div>
-<script src="config.js?v=1875a8f3f1"></script>
-<script src="drive.js?v=1875a8f3f1"></script>
-<script src="app.js?v=1875a8f3f1"></script>
+<script src="config.js?v=6d02a892bc"></script>
+<script src="drive.js?v=6d02a892bc"></script>
+<script src="app.js?v=6d02a892bc"></script>
 </body>
 </html>

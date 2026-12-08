@@ -446,19 +446,13 @@ const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); i
 // (% du calque agrandi ; toujours une marge, pour que son bord n'entre jamais dans la carte)
 const BALAYAGE = { 'peu-commune': 24, rare: 24, holo: 24, 'full-art': 24, secrete: 24, '': 18 };
 const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton,.c3-ct>i')], nappe: [...el.querySelectorAll('.c3-pail')], tuile: [...el.querySelectorAll('.c3-ct b')], fx: [...el.querySelectorAll('.c3-fx')] });
-// gyro : la lumière glisse du côté où l'on penche le téléphone (au doigt, comme à la souris, à l'opposé)
 function inclinerVite(el, x, y, force, gyro) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;
   force = force == null ? 12 : force;
   if (!el.classList.contains('gyro')) { el.classList.add('gyro', 'actif'); el._couches = null; }
   inn.style.transform = `rotateY(${((x - 0.5) * force).toFixed(2)}deg) rotateX(${((0.5 - y) * force * 0.85).toFixed(2)}deg) scale(var(--sc,1))`;
   const a = BALAYAGE[el.dataset.r || ''] || 20, c = couchesDe(el);
-  // au doigt (comme à la souris) la lumière part à l'opposé ; au gyroscope, elle glisse du côté où l'on
-  // penche, et pencher d'avant en arrière la fait glisser autant que de gauche à droite (le reflet est
-  // une bande presque verticale : on la fait avancer en travers, sinon elle semblerait ne pas bouger)
-  let dx, dy;
-  if (gyro) { const u = Math.max(-0.5, Math.min(0.5, (x - 0.5) + (y - 0.5))); dx = dy = u * 2 * a; }
-  else { dx = (0.5 - x) * 2 * a; dy = (0.5 - y) * 2 * a; }
+  const dx = (0.5 - x) * 2 * a, dy = (0.5 - y) * 2 * a;
   for (const f of c.lum) f.style.translate = `${dx.toFixed(2)}% ${dy.toFixed(2)}%`;
   for (const f of c.nappe) f.style.translate = `${(-dx * 0.6).toFixed(2)}% ${(-dy * 0.6).toFixed(2)}%`;
   for (const f of c.tuile) f.style.translate = `${(-dx * 2.5).toFixed(2)}% ${(-dy * 2.5).toFixed(2)}%`;   // la tuile reste en place sur la carte
@@ -506,7 +500,7 @@ function brancherRelief(zone, trouver, force) {
 
 // ================= Gyroscope (téléphone) =================
 // Sur téléphone, pas de souris : c'est en inclinant le téléphone qu'on incline la grande carte (loupe,
-// booster, aperçu de l'atelier) et que son reflet glisse, du côté où l'on penche. Sans grande carte,
+// booster, aperçu de l'atelier) et que son reflet glisse. Sans grande carte,
 // les cartes à l'écran (grilles, classeur) restent droites : seul leur reflet suit le téléphone.
 // Le « tout droit » est la façon dont le téléphone est tenu au départ ; il suit ensuite, très
 // lentement, la main. Sur iPhone,
@@ -533,23 +527,16 @@ const Gyro = (() => {
     if (e.beta == null || e.gamma == null) return;
     if (doigt) return;                                        // un doigt tient la grande carte
     const t = performance.now(), c = trouverCible(), el = c ? c[0] : null;
-    if (el !== cible) { if (cible) lacherVite(cible); cible = el; force = c ? c[1] : 12; actuel = null; majGroupe(t, true); }
+    if (el !== cible) { if (cible) lacherVite(cible); cible = el; force = c ? c[1] : 12; actuel = null; if (el) base = null; majGroupe(t, true); }
     else if (!cible) majGroupe(t);
     if (!cible && !groupe.length) { if (++vide > 150) arreter(); return; }
     vide = 0;
-    // L'inclinaison vient de la direction de la pesanteur vue par le téléphone : elle reste juste et
-    // continue quelle que soit la façon de le tenir (à plat, penché, presque droit), sans les sauts
-    // des angles bruts près de la verticale. On en tire deux angles : de gauche à droite (roulis) et
-    // d'avant en arrière (tangage).
-    const B = e.beta * Math.PI / 180, G = e.gamma * Math.PI / 180;
-    const gx = Math.cos(B) * Math.sin(G), gy = -Math.sin(B), gz = -Math.cos(B) * Math.cos(G);
-    const roulis = Math.asin(Math.max(-1, Math.min(1, gx))) * 180 / Math.PI;
-    const tangage = Math.atan2(-gz, -gy) * 180 / Math.PI;
-    // au premier relevé, on part de là ; ensuite, le « tout droit » suit très lentement la façon de tenir le téléphone
-    if (!base) base = { r: roulis, t: tangage };
-    let dt = tangage - base.t; if (dt > 180) dt -= 360; if (dt < -180) dt += 360;
-    base.r += (roulis - base.r) * 0.002; base.t += dt * 0.002;
-    voulu = { x: 0.5 + borneG((roulis - base.r) / 35), y: 0.5 + borneG(-dt / 35) };
+    const b = e.beta, g = e.gamma;
+    // au premier relevé, ou après un saut (téléphone presque vertical), on repart de là ;
+    // ensuite, le « tout droit » suit très doucement la façon de tenir le téléphone
+    if (!base || Math.abs(g - base.g) > 70 || Math.abs(b - base.b) > 70) base = { b, g };
+    base.b += (b - base.b) * 0.005; base.g += (g - base.g) * 0.005;
+    voulu = { x: 0.5 + borneG((g - base.g) / 40), y: 0.5 + borneG((b - base.b) / 40) };
     if (!boucle) { prec = 0; boucle = requestAnimationFrame(animer); }
   }
   function animer(t) {
@@ -1155,7 +1142,7 @@ let majMiniApercu = () => {};
   });
   fond.addEventListener('click', reduire);
   // au téléphone, l'aperçu de la carte suit le gyroscope dès qu'il est à l'écran (sauf pendant qu'on déplace l'image)
-  Gyro.brancher(() => (atelierVisible() && vue === 'recto' && mode === 'une' && !glisseImage && carteCourante() && (ap.classList.contains('grand') || visibleA(ap.getBoundingClientRect())) ? ap : null), 10);
+  Gyro.brancher(() => (atelierVisible() && vue === 'recto' && mode === 'une' && !glisseImage && carteCourante() && (ap.classList.contains('grand') || visibleA(ap.getBoundingClientRect())) ? ap : null), 16);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && ap.classList.contains('grand')) { e.preventDefault(); reduire(); } });
   window.addEventListener('hashchange', () => { if (ap.classList.contains('grand')) reduire(); else majMiniApercu(); });
 })();
@@ -3079,8 +3066,8 @@ $('#lFermer').addEventListener('click', () => fermerLoupe());
 $('#loupe').addEventListener('click', e => { if (e.target === $('#loupe') || e.target.classList.contains('l-zone')) fermerLoupe(); });
 brancherRelief($('#loupe'), c3Loupe, 18);
 // Au téléphone : la carte en grand suit le gyroscope (la loupe d'abord, puis le booster).
-Gyro.brancher(() => ($('#loupe').hidden ? null : c3Loupe()), 18);
-Gyro.brancher(() => ($('#ouverture').hidden || O.occupe ? null : c3Dessus()), 16);
+Gyro.brancher(() => ($('#loupe').hidden ? null : c3Loupe()), 26);
+Gyro.brancher(() => ($('#ouverture').hidden || O.occupe ? null : c3Dessus()), 24);
 (function () {
   let x0 = null;
   $('#loupe').addEventListener('pointerdown', e => { x0 = e.clientX; });
