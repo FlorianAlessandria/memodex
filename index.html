@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="memodex-version" content="062ea36e8e">
+<meta name="memodex-version" content="ace412ed29">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#22305A">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -74,9 +74,9 @@ body[data-vue=atelier] #vAtelier{display:grid}
 /* Le reflet est visible même quand la carte ne bouge pas (l'atelier peut le couper : « Brillance ») et
    s'avive quand elle bouge (souris, doigt, téléphone qu'on incline) : --o va de 0 à 1. Chaque rareté
    ajoute quelque chose à la précédente : un reflet de carton (commune), d'argent (peu commune), d'or
-   doublé d'un filet (rare) ; la holo s'irise à peine selon l'angle ; la full art y ajoute la nacre, un
-   reflet irisé plus appuyé et de fines lignes ; la secrète, deux prismes, un éclair, des étoiles et les
-   mêmes lignes. Une carte promo garde tout cela et ajoute un semis de petites étoiles.
+   doublé d'un filet (rare) ; la holo s'irise selon l'angle (un arc-en-ciel qui glisse) ; la full art y
+   ajoute la nacre, une irisation et un reflet plus appuyés et de fines lignes ; la secrète, deux
+   prismes, un éclair, des étoiles et les mêmes lignes. Une carte promo garde tout cela et ajoute de grandes étoiles semées sur la carte.
    Chaque couche est dans un cadre découpé aux coins arrondis (clip-path : fiable même quand la carte
    penche en 3D) qui porte son mode de fusion ; elle est plus grande que la carte. Les couches « foil »
    et « nacre » suivent la lumière ; « pail » et « teinte » glissent en sens contraire. */
@@ -84,7 +84,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3-foil,.c3-pail,.c3-nacre,.c3-teinte,.c3-glint{position:absolute;inset:-25%;display:block;background-repeat:no-repeat}
 .c3-foil,.c3-nacre{background-position:var(--mx) var(--my)}
 .c3-pail,.c3-teinte{background-position:calc(100% - var(--mx)) calc(100% - var(--my))}
-.c3-teinte{background-size:300% 300%}
+.c3-teinte{background-size:200% 200%}
 /* commune et carte thème : un très léger reflet de carton */
 .c3-carton{position:absolute;inset:-25%;display:block;background:linear-gradient(115deg,rgba(255,255,255,0) 36%,rgba(255,255,255,.13) 46%,rgba(255,255,255,.18) 50%,rgba(255,255,255,.13) 54%,rgba(255,255,255,0) 64%);background-size:167% 167%;background-repeat:no-repeat;background-position:var(--mx) var(--my);opacity:calc(.45 + var(--o) * .55)}
 /* peu commune : un reflet d'argent, net */
@@ -93,31 +93,36 @@ body[data-vue=atelier] #vAtelier{display:grid}
 /* rare : un reflet d'or sec et métallique, doublé d'un fin filet de lumière */
 .c3[data-r=rare] .c3-cf{mix-blend-mode:overlay;opacity:calc(.42 + var(--o) * .58)}
 .c3[data-r=rare] .c3-foil{background-image:linear-gradient(115deg,transparent 30%,rgba(110,70,0,.16) 39%,rgba(255,238,190,.95) 45.5%,rgba(255,250,232,1) 47%,rgba(255,222,150,.6) 49.5%,rgba(110,70,0,.12) 54%,transparent 57%,rgba(255,236,190,.7) 59.5%,transparent 62%);background-size:200% 200%}
-/* holo : la carte s'irise à peine selon l'angle, et un reflet irisé passe ; pas de texture */
-.c3[data-r=holo] .c3-ci{mix-blend-mode:soft-light;opacity:calc(.24 + var(--o) * .28)}
-.c3[data-r=holo] .c3-teinte{background-image:linear-gradient(125deg,hsl(330 90% 72%) 0%,hsl(48 95% 68%) 16%,hsl(150 70% 64%) 32%,hsl(205 90% 70%) 48%,hsl(270 80% 74%) 64%,hsl(330 90% 72%) 80%,hsl(48 95% 68%) 100%)}
-.c3[data-r=holo] .c3-cf{mix-blend-mode:overlay;opacity:calc(.22 + var(--o) * .34)}
+/* holo : un arc-en-ciel (deux tours de couleurs) glisse sur la carte selon l'angle, et un reflet irisé passe ;
+   pas de texture. La même teinte sert à la full art et à la secrète. */
+.c3[data-r=holo] .c3-ci{mix-blend-mode:soft-light;opacity:calc(.4 + var(--o) * .22)}
+.c3[data-r=holo] .c3-teinte,.c3[data-r=full-art] .c3-teinte,.c3[data-r=secrete] .c3-teinte{background-image:linear-gradient(125deg,hsl(330 85% 62%) 0.0%,hsl(45 95% 58%) 8.3%,hsl(150 65% 50%) 16.7%,hsl(205 85% 60%) 25.0%,hsl(270 75% 64%) 33.3%,hsl(330 85% 62%) 41.7%,hsl(45 95% 58%) 50.0%,hsl(150 65% 50%) 58.3%,hsl(205 85% 60%) 66.7%,hsl(270 75% 64%) 75.0%,hsl(330 85% 62%) 83.3%,hsl(45 95% 58%) 91.7%,hsl(150 65% 50%) 100.0%)}
+.c3[data-r=holo] .c3-cf{mix-blend-mode:overlay;opacity:calc(.28 + var(--o) * .4)}
 .c3[data-r=holo] .c3-foil,.c3[data-r=full-art] .c3-foil{background-image:linear-gradient(115deg,transparent 33%,rgba(0,0,0,.12) 40%,rgba(255,120,190,.55) 44%,rgba(255,230,140,.65) 47%,rgba(255,255,255,.9) 50%,rgba(140,230,255,.65) 53%,rgba(190,150,255,.55) 56%,rgba(0,0,0,.1) 60%,transparent 66%);background-size:200% 200%}
-/* full art : deux nappes de nacre qui se croisent, une irisation qui s'avive quand la carte penche, un
-   reflet irisé plus appuyé que la holo. Des teintes franches et peu lumineuses : la nacre change les
-   reflets sans délaver l'illustration. */
-.c3[data-r=full-art] .c3-cp{mix-blend-mode:soft-light;opacity:calc(.3 + var(--o) * .32)}
+/* full art : deux nappes de nacre qui se croisent, l'arc-en-ciel et un reflet irisé plus appuyés que
+   sur la holo. Des teintes franches et peu lumineuses, et une pointe de saturation (.c3-cs) : la nacre
+   change les reflets sans délaver l'illustration. */
+.c3[data-r=full-art] .c3-cp{mix-blend-mode:soft-light;opacity:calc(.34 + var(--o) * .34)}
 .c3[data-r=full-art] .c3-pail{background-image:linear-gradient(125deg,transparent 18%,hsl(335 80% 56% / .7) 30%,hsl(185 75% 44% / .7) 42%,hsl(265 70% 58% / .7) 54%,hsl(40 92% 54% / .65) 64%,transparent 76%);background-size:200% 200%}
-.c3[data-r=full-art] .c3-cn{mix-blend-mode:soft-light;opacity:calc(.24 + var(--o) * .3)}
+.c3[data-r=full-art] .c3-cn{mix-blend-mode:soft-light;opacity:calc(.28 + var(--o) * .32)}
 .c3[data-r=full-art] .c3-nacre{background-image:linear-gradient(65deg,transparent 22%,hsl(270 70% 58% / .7) 36%,hsl(45 92% 55% / .65) 48%,hsl(170 65% 44% / .65) 60%,transparent 74%);background-size:200% 200%}
-.c3[data-r=full-art] .c3-ci{mix-blend-mode:soft-light;opacity:calc(.16 + var(--o) * .42)}
-.c3[data-r=full-art] .c3-teinte{background-image:linear-gradient(125deg,hsl(330 85% 56%) 0%,hsl(45 95% 52%) 16%,hsl(150 70% 42%) 32%,hsl(205 85% 52%) 48%,hsl(270 75% 58%) 64%,hsl(330 85% 56%) 80%,hsl(45 95% 52%) 100%)}
-.c3[data-r=full-art] .c3-cf{mix-blend-mode:overlay;opacity:calc(.3 + var(--o) * .44)}
-/* secrète : un prisme, un second prisme qui croise le premier, un éclair qui passe de temps en temps et des étoiles */
-.c3[data-r=secrete] .c3-cp{mix-blend-mode:overlay;opacity:calc(.34 + var(--o) * .4)}
+.c3[data-r=full-art] .c3-ci{mix-blend-mode:soft-light;opacity:calc(.34 + var(--o) * .26)}
+.c3[data-r=full-art] .c3-cf{mix-blend-mode:overlay;opacity:calc(.34 + var(--o) * .46)}
+/* secrète : un prisme, un second prisme qui croise le premier, l'arc-en-ciel, un éclair qui passe de temps en temps et des étoiles */
+.c3[data-r=secrete] .c3-cp{mix-blend-mode:overlay;opacity:calc(.38 + var(--o) * .42)}
+.c3[data-r=secrete] .c3-ci{mix-blend-mode:soft-light;opacity:calc(.32 + var(--o) * .24)}
 .c3[data-r=secrete] .c3-pail{background-image:linear-gradient(65deg,transparent 40%,rgba(185,140,255,.6) 45%,rgba(110,193,255,.6) 48%,rgba(255,255,255,.85) 50%,rgba(255,211,110,.6) 52%,rgba(255,122,182,.6) 55%,transparent 60%);background-size:200% 200%}
-.c3[data-r=secrete] .c3-cf{mix-blend-mode:overlay;opacity:calc(.46 + var(--o) * .45)}
+.c3[data-r=secrete] .c3-cf{mix-blend-mode:overlay;opacity:calc(.48 + var(--o) * .47)}
 .c3[data-r=secrete] .c3-foil{background-image:linear-gradient(115deg,transparent 32%,rgba(0,0,0,.12) 39%,rgba(255,122,182,.65) 43%,rgba(255,211,110,.7) 46.5%,rgba(255,255,255,.95) 50%,rgba(110,193,255,.7) 53.5%,rgba(185,140,255,.65) 57%,rgba(0,0,0,.1) 61%,transparent 68%);background-size:200% 200%}
 .c3-cg{mix-blend-mode:screen;opacity:.65}
+/* full art, secrète : l'irisation ternit un peu les couleurs ; une pointe de saturation les ravive */
+.c3-cs{background:hsl(0 100% 50%);mix-blend-mode:saturation}
+.c3[data-r=full-art] .c3-cs{opacity:.17}
+.c3[data-r=secrete] .c3-cs{opacity:.07}
 .c3-glint{inset:-40%;background-image:linear-gradient(115deg,transparent 46%,rgba(255,255,255,.65) 49.5%,rgba(255,255,255,.9) 50%,rgba(255,255,255,.65) 50.5%,transparent 54%);background-size:100% 100%;transform:translate(-60%,-60%)}
 /* Les textures sont vues à travers une bande qui suit le reflet : la lumière les révèle en passant, sans
-   rien déformer. Full art et secrète : de fines lignes de diffraction. Promo : un semis de petites
-   étoiles, à peine visible au repos. Leur taille suit celle de la carte (unités cqw). */
+   rien déformer. Full art et secrète : de fines lignes de diffraction (leur taille suit celle de la
+   carte, unités cqw). Promo : de grandes étoiles semées sur la carte, discrètes au repos. */
 .c3-ct,.c3-cpr{container-type:inline-size}
 .c3-ct i,.c3-cpr i{position:absolute;inset:-25%;display:block}
 .c3-ct i{-webkit-mask:linear-gradient(115deg,transparent 26%,#000 43%,#000 57%,transparent 74%) var(--mx) var(--my)/200% 200% no-repeat;mask:linear-gradient(115deg,transparent 26%,#000 43%,#000 57%,transparent 74%) var(--mx) var(--my)/200% 200% no-repeat}
@@ -127,7 +132,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .c3[data-r=secrete] .c3-ct{mix-blend-mode:overlay;opacity:calc(.22 + var(--o) * .38)}
 .c3-cpr{mix-blend-mode:overlay;opacity:calc(.5 + var(--o) * .5)}
 .c3-cpr i{-webkit-mask:linear-gradient(115deg,rgba(0,0,0,.3) 20%,#000 42%,#000 58%,rgba(0,0,0,.3) 80%) var(--mx) var(--my)/200% 200% no-repeat;mask:linear-gradient(115deg,rgba(0,0,0,.3) 20%,#000 42%,#000 58%,rgba(0,0,0,.3) 80%) var(--mx) var(--my)/200% 200% no-repeat}
-.c3-cpr b{background-size:14.667cqw 14.667cqw}
+.c3-cpr b{background-size:100% 100%;background-repeat:no-repeat}
 /* Les cartes en vue (et l'aperçu de l'atelier) : à partir de la holo, la lumière dérive très lentement
    d'elle-même (gérée par la carte graphique) ; sur la secrète, un éclair traverse la carte de temps en
    temps. Quand on tient la carte, la dérive s'arrête là où elle en est. */
@@ -146,7 +151,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
    balaient toute la carte, comme sous la souris. */
 .c3.gyro .c3-foil,.c3.gyro .c3-pail,.c3.gyro .c3-nacre,.c3.gyro .c3-teinte,.c3.gyro .c3-carton{inset:-75%;background-position:50% 50%}
 .c3.gyro .c3-foil,.c3.gyro .c3-pail,.c3.gyro .c3-nacre{background-size:120% 120%}
-.c3.gyro .c3-teinte{background-size:180% 180%}
+.c3.gyro .c3-teinte{background-size:120% 120%}
 .c3.gyro .c3-carton{background-size:100% 100%}
 .c3.gyro .c3-ct i,.c3.gyro .c3-cpr i{inset:-75%;-webkit-mask-position:50% 50%;-webkit-mask-size:120% 120%;mask-position:50% 50%;mask-size:120% 120%}
 .c3.gyro .c3-ct b,.c3.gyro .c3-cpr b{inset:30%}
@@ -797,9 +802,9 @@ dialog.nouv .nv-rangee svg{width:84px;border-radius:5px}
 .galerie-rar{width:100%;max-width:100%}
 dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 </style>
-<script src="polices.js?v=062ea36e8e"></script>
-<script src="donnees.js?v=062ea36e8e"></script>
-<script src="moteur.js?v=062ea36e8e"></script>
+<script src="polices.js?v=ace412ed29"></script>
+<script src="donnees.js?v=ace412ed29"></script>
+<script src="moteur.js?v=ace412ed29"></script>
 </head>
 <body data-vue="etagere">
 <div class="app">
@@ -1007,8 +1012,8 @@ dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 <div id="tourner" aria-hidden="true"><svg viewBox="0 0 64 64" width="64" height="64"><rect x="20" y="8" width="24" height="44" rx="5" fill="none" stroke="#E8C46A" stroke-width="3.5"/><circle cx="32" cy="46" r="2.2" fill="#E8C46A"/><path d="M50 22a20 20 0 0 1 4 12" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round"/><path d="M54.5 28l-.5 6.5-5.5-3.5" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Tourne ton téléphone</b><span>Mémodex s’utilise en portrait.</span></div>
 <div id="toast" hidden><span id="toastTxt"></span><button type="button" id="toastAction">Annuler</button></div>
 <div id="print-root"></div>
-<script src="config.js?v=062ea36e8e"></script>
-<script src="drive.js?v=062ea36e8e"></script>
-<script src="app.js?v=062ea36e8e"></script>
+<script src="config.js?v=ace412ed29"></script>
+<script src="drive.js?v=ace412ed29"></script>
+<script src="app.js?v=ace412ed29"></script>
 </body>
 </html>

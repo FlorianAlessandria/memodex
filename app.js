@@ -341,9 +341,10 @@ const svgSymbole = (sym, taille) => `<svg class="symb" viewBox="0 0 24 24" width
 // de l'atelier). Son reflet est toujours là et s'avive quand elle bouge. Il dépend seulement de la
 // rareté, il n'y a rien à choisir, et chaque rareté ajoute quelque chose à la précédente : commune
 // (léger reflet de carton), peu commune (reflet d'argent), rare (reflet d'or doublé d'un filet), holo
-// (une irisation légère et un reflet irisé), full art (nacre, reflet irisé plus appuyé, fines lignes),
-// secrète (deux prismes, un éclair qui passe, des étoiles et les mêmes fines lignes). Une carte promo
-// garde l'effet de sa rareté et y ajoute un semis de petites étoiles.
+// (un arc-en-ciel qui glisse selon l'angle et un reflet irisé), full art (nacre, irisation et reflet
+// plus appuyés, fines lignes), secrète (deux prismes, l'arc-en-ciel, un éclair qui passe, des étoiles
+// et les mêmes fines lignes). Une carte promo garde l'effet de sa rareté et y ajoute de grandes
+// étoiles semées sur la carte.
 // À l'impression, rien : un film se pose ensuite.
 const RARETES_FX = ['peu-commune', 'rare', 'holo', 'full-art', 'secrete'];
 const rareteFx = c => (!c || c.categorie === 'theme' || !RARETES_FX.includes(c.rarete) ? '' : c.rarete);
@@ -352,7 +353,7 @@ const fenDe = c => (!c ? '' : c.categorie === 'moment' ? 'm' : c.categorie === '
 const ETOILES_SVG = (() => {
   let s = '', g = 11;
   const alea = () => { g = (g * 9301 + 49297) % 233280; return g / 233280; };
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 22; i++) {
     const x = +(6 + alea() * 88).toFixed(1), y = +(5 + alea() * 130).toFixed(1), r = +(1.4 + alea() * 2.6).toFixed(1), d = (alea() * 2.8).toFixed(2);
     s += `<path d="M${x} ${f2(y - r)}Q${x} ${y} ${f2(x + r)} ${y}Q${x} ${y} ${x} ${f2(y + r)}Q${x} ${y} ${f2(x - r)} ${y}Q${x} ${y} ${x} ${f2(y - r)}z" style="animation-delay:-${d}s"/>`;
   }
@@ -360,9 +361,10 @@ const ETOILES_SVG = (() => {
   function f2(n) { return Math.round(n * 10) / 10; }
 })();
 // Les calques d'une carte, de dessous à dessus : la nappe (full art : nacre ; secrète : second prisme),
-// qui glisse en sens contraire de la lumière ; la seconde nacre (full art) ; la teinte irisée (holo,
-// full art) ; l'éclair (secrète) ; le reflet ; les fines lignes (full art, secrète) ; les étoiles de
-// la carte promo ; les étoiles qui scintillent (secrète).
+// qui glisse en sens contraire de la lumière ; la seconde nacre (full art) ; l'arc-en-ciel (holo, full
+// art, secrète) ; l'éclair (secrète) ; le reflet ; les fines lignes et une pointe de saturation qui
+// ravive les couleurs (full art, secrète) ; les étoiles de la carte promo ; les étoiles qui
+// scintillent (secrète).
 const promoFx = c => !!(c && c.promo && c.categorie !== 'theme');
 const couche = (cls, dedans) => `<div class="c3-fx c3-cadre ${cls}">${dedans}</div>`;
 function couchesFx(r, promo) {
@@ -371,10 +373,11 @@ function couchesFx(r, promo) {
   let h = '';
   if (r === 'full-art' || r === 'secrete') h += couche('c3-cp', '<div class="c3-pail"></div>');
   if (r === 'full-art') h += couche('c3-cn', '<div class="c3-nacre"></div>');
-  if (r === 'holo' || r === 'full-art') h += couche('c3-ci', '<div class="c3-teinte"></div>');
+  if (r === 'holo' || r === 'full-art' || r === 'secrete') h += couche('c3-ci', '<div class="c3-teinte"></div>');
   if (r === 'secrete') h += couche('c3-cg', '<div class="c3-glint"></div>');
   h += couche('c3-cf', '<div class="c3-foil"></div>');
   if (r === 'full-art' || r === 'secrete') h += couche('c3-ct', '<i><b></b></i>');
+  if (r === 'full-art' || r === 'secrete') h += couche('c3-cs', '');
   return h + pr + (r === 'secrete' ? ETOILES_SVG : '');
 }
 // Une carte vivante. svg peut être vide : il sera mis plus tard dans .c3-svg.
@@ -395,13 +398,29 @@ function majFx(el, r, c) {
   inn.insertAdjacentHTML('beforeend', couchesFx(r, pr));
   el._couches = null;
 }
-// Les étoiles de la carte promo : une petite tuile dessinée une fois ; elle suit la taille de la carte.
+// Les étoiles de la carte promo : quelques grandes étoiles semées sur toute la carte (et non une
+// tuile répétée, qui ferait une grille), de tailles et d'angles variés. Dessinées une fois.
 (() => {
-  const a = v => Math.round(v * 100) / 100;
-  const etoile = (x, y, R) => { let d = ''; for (let i = 0; i < 10; i++) { const an = Math.PI * i / 5 - Math.PI / 2, rr = i % 2 ? R * 0.42 : R; d += (i ? 'L' : 'M') + a(x + Math.cos(an) * rr) + ' ' + a(y + Math.sin(an) * rr); } return `<path d="${d}Z" fill="#fff"/>`; };
-  const tuile = `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">${etoile(11, 11, 4.2) + etoile(33, 33, 4.2)}</svg>`;
+  let g = 5;
+  const alea = () => { g = (g * 16807) % 2147483647; return g / 2147483647; };
+  const a = v => Math.round(v * 10) / 10;
+  const etoile = (x, y, R, rot, o) => {
+    let d = '';
+    for (let i = 0; i < 10; i++) { const an = Math.PI * i / 5 - Math.PI / 2 + rot, rr = i % 2 ? R * 0.45 : R; d += (i ? 'L' : 'M') + a(x + Math.cos(an) * rr) + ' ' + a(y + Math.sin(an) * rr); }
+    return `<path d="${d}Z" fill="#fff" fill-opacity="${o}" stroke="#fff" stroke-width="${a(R * 0.12)}" stroke-linejoin="round"/>`;
+  };
+  // tailles en % de la largeur de la carte (repère 100 × 140) ; chaque étoile garde ses distances
+  const tailles = [10, 9, 7, 6.5, 6, 5.5, 4.5, 4, 3.6, 3.2, 3, 2.6], faites = [];
+  let svg = '';
+  for (const R of tailles) {
+    for (let essai = 0; essai < 400; essai++) {
+      const x = 4 + alea() * 92, y = 4 + alea() * 132;
+      if (faites.some(e => Math.hypot(e[0] - x, e[1] - y) < (e[2] + R) * 1.35 + 7)) continue;
+      faites.push([x, y, R]); svg += etoile(x, y, R, alea() * 1.2, (0.55 + alea() * 0.4).toFixed(2)); break;
+    }
+  }
   const st = document.createElement('style');
-  st.textContent = `.c3-cpr b{background-image:url("data:image/svg+xml,${encodeURIComponent(tuile)}")}`;
+  st.textContent = `.c3-cpr b{background-image:url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 140" preserveAspectRatio="none">${svg}</svg>`)}")}`;
   document.head.appendChild(st);
 })();
 const borne = v => Math.min(1, Math.max(0, v));
