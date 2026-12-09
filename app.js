@@ -511,7 +511,8 @@ function brancherRelief(zone, trouver, force) {
 // (3°), et se figent en douceur pendant qu'on fait défiler ; ailleurs (classeur, fin d'un booster),
 // elles restent à plat.
 // Le « tout droit » est la façon dont le téléphone est tenu quand une carte apparaît ; il suit
-// ensuite, très lentement, la main. Les mouvements sont mesurés par rapport au téléphone lui-même
+// ensuite très lentement la main, et, quand elle ne bouge plus (plus d'une seconde), il la rejoint
+// en douceur : la carte revient face à soi, sans à-coup. Les mouvements sont mesurés par rapport au téléphone lui-même
 // (sa rotation depuis le « tout droit »), et non par rapport au sol : assis, debout ou allongé
 // dans un lit, la carte réagit de la même façon, sans à-coup. Le gyroscope écoute dès l'ouverture de l'application, sans
 // s'arrêter tant qu'elle est à l'écran. Sur iPhone, il faut une autorisation, qu'Apple n'accorde
@@ -538,6 +539,10 @@ const Gyro = (() => {
     return mulQ(mulQ([ca, 0, 0, sa], [cb, sb, 0, 0]), [cg, 0, sg, 0]);
   }
   // l'écran tourné (paysage) : les axes de l'écran ne sont plus ceux du téléphone
+  const normer = v => { const n = Math.hypot(v[0], v[1], v[2], v[3]); for (let i = 0; i < 4; i++) v[i] /= n; };
+  // pour savoir si la main bouge : la pose moyenne des dernières dixièmes de seconde (qLisse) ; « calme »
+  // va de 0 (la main bouge) à 1 (immobile depuis un moment : la référence rejoint la pose)
+  let qLisse = null, prevT = 0, immobile = 0, calme = 0;
   const angleEcran = () => (screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0)) * RAD;
   function trouverCible() { for (const [t, f] of sources) { const el = t(); if (el && el.isConnected) return [el, f]; } return null; }
   // Les cartes vivantes visibles, revues de temps en temps (pas à chaque image). Celles qui
@@ -559,13 +564,21 @@ const Gyro = (() => {
     else if (!cible) majGroupe(t);
     if (!cible && !groupe.length) return;                    // rien à bouger : on attend, sans s'arrêter d'écouter
     const q = quatDe(e.alpha, e.beta, e.gamma);
-    // au premier relevé, ou après un grand changement (plus de 70° : on s'est retourné), on repart
-    // de là ; ensuite, le « tout droit » suit très doucement la façon de tenir le téléphone
+    // au premier relevé, ou après un grand changement (plus de 70° : on s'est retourné), on repart de là
     if (base && Math.abs(scal(base, q)) < COS35) base = null;
-    if (!base) base = q.slice();
-    const sg = scal(base, q) < 0 ? -1 : 1;
-    for (let i = 0; i < 4; i++) base[i] += (sg * q[i] - base[i]) * 0.003;
-    const nb = Math.hypot(base[0], base[1], base[2], base[3]); for (let i = 0; i < 4; i++) base[i] /= nb;
+    if (!base) { base = q.slice(); qLisse = q.slice(); immobile = 0; calme = 0; }
+    const dt = prevT ? Math.min(0.1, Math.max(0.001, (t - prevT) / 1000)) : 1 / 60; prevT = t;
+    // la main bouge-t-elle ? Un écart de plus d'1° avec la pose moyenne : oui (le tremblement de la main, non)
+    const sl = scal(qLisse, q) < 0 ? -1 : 1, kl = 1 - Math.exp(-dt / 0.5);
+    for (let i = 0; i < 4; i++) qLisse[i] += (sl * q[i] - qLisse[i]) * kl;
+    normer(qLisse);
+    immobile = 2 * Math.acos(Math.min(1, Math.abs(scal(qLisse, q)))) / RAD > 1 ? 0 : immobile + dt;
+    const pause = immobile > 1.2;
+    calme += ((pause ? 1 : 0) - calme) * (1 - Math.exp(-dt / (pause ? 0.6 : 0.08)));
+    // le « tout droit » suit la main : très lentement quand elle bouge (≈ 6 s), franchement à l'arrêt (≈ 1 s)
+    const kb = 1 - Math.exp(-dt * (1 / 6 + calme / 0.9)), sg = scal(base, q) < 0 ? -1 : 1;
+    for (let i = 0; i < 4; i++) base[i] += (sg * q[i] - base[i]) * kb;
+    normer(base);
     // la rotation depuis le « tout droit », autour des axes du téléphone (en degrés)
     let r = mulQ([base[0], -base[1], -base[2], -base[3]], q); if (r[0] < 0) r = r.map(v => -v);
     const n = Math.hypot(r[1], r[2], r[3]), k = n > 1e-9 ? 2 * Math.atan2(n, r[0]) / n / RAD : 2 / RAD;
