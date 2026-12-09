@@ -500,15 +500,17 @@ function brancherRelief(zone, trouver, force) {
 
 // ================= Gyroscope (téléphone) =================
 // Sur téléphone, pas de souris : c'est en inclinant le téléphone qu'on incline la grande carte (loupe,
-// booster, aperçu de l'atelier) et que son reflet glisse. Sans grande carte,
-// les cartes à l'écran (grilles, classeur) restent droites : seul leur reflet suit le téléphone.
-// Le « tout droit » est la façon dont le téléphone est tenu au départ ; il suit ensuite, très
-// lentement, la main. Sur iPhone,
-// l'autorisation est demandée une fois, au premier toucher sur un booster ou une carte.
+// booster, aperçu de l'atelier) et que son reflet glisse. La carte part dans le sens contraire du
+// téléphone, comme si elle restait face à soi pendant que le téléphone bouge. Sans grande carte, les
+// cartes à l'écran (grilles, classeur) restent droites : seul leur reflet suit le téléphone.
+// Le « tout droit » est la façon dont le téléphone est tenu quand une carte apparaît ; il suit
+// ensuite, très lentement, la main. Le gyroscope écoute dès l'ouverture de l'application, sans
+// s'arrêter tant qu'elle est à l'écran. Sur iPhone, il faut une autorisation, qu'Apple n'accorde
+// qu'après un geste : elle est demandée au tout premier toucher, n'importe où.
 const Gyro = (() => {
   const dispo = matchMedia('(hover: none) and (pointer: coarse)').matches && 'DeviceOrientationEvent' in window;
   const sources = [];               // [trouver, force], dans l'ordre de priorité
-  let ecoute = false, refus = false, accorde = false, cible = null, force = 12, base = null, vide = 0, doigt = false;
+  let ecoute = false, refus = false, accorde = false, cible = null, force = 12, base = null, doigt = false;
   let voulu = null, actuel = null, boucle = 0, prec = 0, groupe = [], vuGroupe = -1e9;
   const borneG = v => Math.max(-0.5, Math.min(0.5, v));
   function trouverCible() { for (const [t, f] of sources) { const el = t(); if (el && el.isConnected) return [el, f]; } return null; }
@@ -529,14 +531,13 @@ const Gyro = (() => {
     const t = performance.now(), c = trouverCible(), el = c ? c[0] : null;
     if (el !== cible) { if (cible) lacherVite(cible); cible = el; force = c ? c[1] : 12; actuel = null; if (el) base = null; majGroupe(t, true); }
     else if (!cible) majGroupe(t);
-    if (!cible && !groupe.length) { if (++vide > 150) arreter(); return; }
-    vide = 0;
+    if (!cible && !groupe.length) return;                    // rien à bouger : on attend, sans s'arrêter d'écouter
     const b = e.beta, g = e.gamma;
     // au premier relevé, ou après un saut (téléphone presque vertical), on repart de là ;
     // ensuite, le « tout droit » suit très doucement la façon de tenir le téléphone
     if (!base || Math.abs(g - base.g) > 70 || Math.abs(b - base.b) > 70) base = { b, g };
-    base.b += (b - base.b) * 0.005; base.g += (g - base.g) * 0.005;
-    voulu = { x: 0.5 + borneG((g - base.g) / 40), y: 0.5 + borneG((b - base.b) / 40) };
+    base.b += (b - base.b) * 0.003; base.g += (g - base.g) * 0.003;
+    voulu = { x: 0.5 - borneG((g - base.g) / 40), y: 0.5 - borneG((b - base.b) / 40) };   // en sens contraire du téléphone
     if (!boucle) { prec = 0; boucle = requestAnimationFrame(animer); }
   }
   function animer(t) {
@@ -552,7 +553,7 @@ const Gyro = (() => {
     if (Math.abs(voulu.x - actuel.x) + Math.abs(voulu.y - actuel.y) > 0.0006) boucle = requestAnimationFrame(animer);
   }
   function lacherTout() { if (cible) lacherVite(cible); cible = null; for (const el of groupe) lacherVite(el); groupe = []; }
-  function lancer() { accorde = true; if (ecoute) return; ecoute = true; vide = 0; base = null; vuGroupe = -1e9; window.addEventListener('deviceorientation', surOrientation); }
+  function lancer() { accorde = true; if (ecoute) return; ecoute = true; base = null; vuGroupe = -1e9; window.addEventListener('deviceorientation', surOrientation); }
   function arreter() { if (!ecoute) return; ecoute = false; window.removeEventListener('deviceorientation', surOrientation); lacherTout(); voulu = actuel = null; }
   function demander() {
     if (!dispo || refus) return;
@@ -560,10 +561,21 @@ const Gyro = (() => {
     if (typeof D.requestPermission === 'function') D.requestPermission().then(r => { if (r === 'granted') lancer(); else refus = true; }).catch(() => {});
     else lancer();
   }
-  // Un toucher sur un booster ou une carte : c'est le moment de demander (il faut un geste).
-  if (dispo) document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.etagere-booster,.poche,.tc-carte,#ouverture,#loupe,#apercu,#cartes .carte-item')) demander(); }, true);
-  // Une fois autorisé, le gyroscope reprend à chaque changement de vue (il s'arrête quand aucune carte n'est à l'écran).
-  if (dispo) window.addEventListener('hashchange', () => { if (accorde) lancer(); });
+  if (dispo) {
+    // on écoute tout de suite : sur Android, ça suffit ; sur iPhone, les mesures arrivent dès que
+    // l'autorisation est donnée (ou si elle l'a déjà été)
+    lancer();
+    const D = window.DeviceOrientationEvent;
+    if (typeof D.requestPermission === 'function') {
+      const premier = () => { document.removeEventListener('touchend', premier, true); document.removeEventListener('click', premier, true); demander(); };
+      document.addEventListener('touchend', premier, true);
+      document.addEventListener('click', premier, true);
+    }
+    // l'application revient à l'écran : on repart de la façon dont le téléphone est tenu maintenant
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') arreter(); else if (accorde) { lancer(); base = null; actuel = null; }
+    });
+  }
   return { dispo, demander, brancher: (trouver, f) => sources.push([trouver, f]), doigt: v => { doigt = v; if (v) { cible = null; actuel = null; for (const el of groupe) lacherVite(el); groupe = []; } } };
 })();
 
