@@ -2564,7 +2564,7 @@ function morceaux() {
 async function preparerSuite(j) {
   await attendre(80); if (j !== O.jeton || O.etat !== 'ferme') return;
   morceaux();
-  for (let n = 0; n < Math.min(4, O.cartes.length); n++) { await attendre(60); if (j !== O.jeton || O.etat !== 'ferme') return; ajouterCouche(n); }
+  for (let n = 0; n < Math.min(PILE + 1, O.cartes.length); n++) { await attendre(60); if (j !== O.jeton || O.etat !== 'ferme') return; ajouterCouche(n); }
 }
 async function fermerOuverture(parRoute) {
   const ov = $('#ouverture');
@@ -2597,7 +2597,7 @@ async function dechirer() {
   if (O.etat !== 'ferme' || O.occupe || O.fermeture || !O.cartes.length || !$('#oPaquet')) return;
   O.occupe = true; O.etat = 'ouverture';
   morceaux();
-  for (let n = 0; n < Math.min(4, O.cartes.length); n++) ajouterCouche(n);
+  for (let n = 0; n < Math.min(PILE + 1, O.cartes.length); n++) ajouterCouche(n);
   const j = O.jeton, stage = $('#oStage'), paquet = $('#oPaquet'), bloc = $('#oBloc');
   const haut = paquet.querySelector('.o-haut'), corps = paquet.querySelector('.o-corps'), entier = paquet.querySelector('.o-entier'), ligne = paquet.querySelector('.o-ligne');
   $('#oAide').textContent = '';
@@ -2625,11 +2625,16 @@ async function dechirer() {
   $('#oActions').innerHTML = '<button class="btn" type="button" data-act="tout">Tout voir</button>';
   majAideOuverture(false);
 }
+// La pile montre PILE cartes (la première et trois dos derrière, en éventail). Une carte de plus attend,
+// cachée exactement sous la dernière : quand une carte part, la pile reste entière tant qu'il en reste.
+// --i : la place dans l'éventail (0 à 3) ; --z : l'ordre, du dessus vers le dessous.
+const PILE = 4;
+function placerCouche(el) { const d = +el.dataset.n - O.i; el.style.setProperty('--i', Math.min(PILE - 1, d)); el.style.setProperty('--z', d); }
 function ajouterCouche(n) {
   const c = O.cartes[n], t = $('#oTable'); if (!c || !t || t.querySelector(`.o-carte[data-n="${n}"]`)) return;
   const r = rareteFx(c), el = document.createElement('div');
   el.className = 'o-carte'; el.dataset.n = n; el.dataset.r = r;
-  el.style.setProperty('--i', Math.min(3, n - O.i));
+  placerCouche(el);
   el.innerHTML = `<div class="o-lueur"></div><div class="c3" data-r="${r}"${promoFx(c) ? ' data-promo="1"' : ''} data-fen="${fenDe(c)}"><div class="c3-in"><div class="o-flip"><div class="face dos"><div class="c3-svg">${svgVerso()}</div></div><div class="face recto"><div class="c3-svg"><div class="chargement"></div></div>${couchesFx(r, promoFx(c))}</div></div></div></div>`;
   t.appendChild(el);
   svgVignette(c).then(svg => { const f = el.querySelector('.recto .c3-svg'); if (f) f.innerHTML = svg; });
@@ -2704,10 +2709,11 @@ async function avancer() {
   el.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(-72vw,-4vh) rotate(-16deg)', opacity: 0 }], { duration: 560, easing: 'cubic-bezier(.5,0,.75,.3)', fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
   O.i++;
   if (O.i >= O.cartes.length) { await attendre(380); O.occupe = false; recap(); return; }
-  $$('#oTable .o-carte:not(.partie)').forEach(x => x.style.setProperty('--i', Math.min(3, +x.dataset.n - O.i)));
+  $$('#oTable .o-carte:not(.partie)').forEach(placerCouche);
   majAideOuverture(false);
-  // La nouvelle carte du fond de la pile arrive après le mouvement, pas pendant.
-  const n = O.i + 3;
+  // La carte qui attendait sous la pile prend la dernière place ; une autre vient attendre sous elle,
+  // après le mouvement (elle est cachée : rien ne se voit, et le mouvement reste fluide).
+  const n = O.i + PILE;
   setTimeout(() => { if (j === O.jeton && O.etat === 'cartes') ajouterCouche(n); }, 620);
   await attendre(240);
   O.occupe = false;
