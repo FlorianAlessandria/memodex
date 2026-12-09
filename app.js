@@ -488,15 +488,22 @@ function brancherSurvol(zone, force, sel) {
   zone.addEventListener('pointerleave', () => { relacher(cur); cur = null; });
 }
 // Relief d'une grande carte (loupe, booster) : à la souris quand elle passe dessus,
-// au doigt quand on glisse dessus. Un simple toucher reste un clic.
+// au doigt quand on glisse dessus. Un simple toucher reste un clic. Les boutons autour (fermer,
+// carte précédente ou suivante…) et le fond ne font pas pencher la carte.
+const CONTROLES = 'button,a,input,select,textarea,label,[role=button]:not(.c3)';
 function brancherRelief(zone, trouver, force) {
   let doigt = null;
-  const pres = (c, e) => { const r = c.getBoundingClientRect(), m = r.width * 0.18; return e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m; };
-  zone.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { doigt = trouver(); if (doigt) { Gyro.doigt(true); versPointeur(doigt, e, force); } } });
+  // la souris fait pencher la carte un peu avant de l'atteindre ; le doigt, seulement posé sur la carte
+  const pres = (c, e, marge) => { const r = c.getBoundingClientRect(), m = r.width * (marge == null ? 0.18 : marge); return e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m; };
+  zone.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || e.target.closest(CONTROLES)) return;
+    const c = trouver();
+    if (c && pres(c, e, 0)) { doigt = c; Gyro.doigt(true); versPointeur(doigt, e, force); }
+  });
   zone.addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') { if (doigt) versPointeur(doigt, e, force); return; }
     const c = trouver(); if (!c) return;
-    if (pres(c, e)) versPointeur(c, e, force); else relacher(c);
+    if (pres(c, e) && !e.target.closest(CONTROLES)) versPointeur(c, e, force); else relacher(c);
   });
   const fin = e => { if (e.pointerType !== 'mouse' && doigt) { relacher(doigt); doigt = null; Gyro.doigt(false); } };
   zone.addEventListener('pointerup', fin); zone.addEventListener('pointercancel', fin);
@@ -655,10 +662,12 @@ function copieDessin(el) {
 }
 // Fait voler une copie de carte entre un petit rectangle (sa place) et un grand (la loupe).
 // La copie est dessinée en grand puis réduite : elle reste nette. poche : la carte sort
-// d'abord de sa pochette par le haut (aller), ou y redescend à la fin (retour).
-async function voler(html, petit, grand, retour, poche, genre) {
+// d'abord de sa pochette par le haut (aller), ou y redescend à la fin (retour). incl : l'inclinaison
+// de la carte au départ (retour) ; la copie part ainsi penchée et se redresse en douceur en volant.
+async function voler(html, petit, grand, retour, poche, genre, incl) {
   const el = document.createElement('div');
-  el.className = 'vole ' + (genre || 'carte'); el.innerHTML = html;
+  el.className = 'vole ' + (genre || 'carte');
+  el.innerHTML = incl && incl !== 'none' ? `<div class="vole-in" style="transform:${incl}">${html}</div>` : html;
   Object.assign(el.style, { left: grand.left + 'px', top: grand.top + 'px', width: grand.width + 'px', height: grand.height + 'px' });
   const T = (r, dy) => `translate(${(r.left - grand.left).toFixed(1)}px,${(r.top + (dy || 0) - grand.top).toFixed(1)}px) scale(${(r.width / grand.width).toFixed(4)},${(r.height / grand.height).toFixed(4)})`;
   const leve = poche ? -petit.height * 0.48 : 0;
@@ -669,7 +678,10 @@ async function voler(html, petit, grand, retour, poche, genre) {
   el.style.transform = kf[0].transform;
   document.body.appendChild(el);
   await apresRendu();
-  const a = el.animate(kf, { duration: poche ? 720 : (genre === 'booster' ? 620 : 520), easing: poche ? 'linear' : 'cubic-bezier(.22,.7,.2,1)', fill: 'forwards' });
+  const duree = poche ? 720 : (genre === 'booster' ? 620 : 520);
+  const a = el.animate(kf, { duration: duree, easing: poche ? 'linear' : 'cubic-bezier(.22,.7,.2,1)', fill: 'forwards' });
+  const inn = el.querySelector(':scope > .vole-in');
+  if (inn) inn.animate([{ transform: incl }, { transform: 'perspective(1100px)' }], { duration: Math.min(duree, 420), easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' });
   try { await a.finished; } catch (e) { /* animation annulée */ }
   return el;
 }
@@ -3102,9 +3114,12 @@ async function fermerLoupe(immediat) {
       const m = new DOMMatrix(getComputedStyle(src).transform);
       petit = { left: petit.left - m.m41, top: petit.top - m.m42 + petit.height * SORTIE / 100, width: petit.width, height: petit.height };
     }
+    // la copie part avec l'inclinaison qu'a la carte à cet instant (souris, doigt ou téléphone), sans à-coup
+    const inn = c3.querySelector('.c3-in'), m3 = inn ? getComputedStyle(inn).transform : 'none';
+    const incl = m3 && m3 !== 'none' ? `perspective(1100px) ${m3}` : '';
     lc.classList.add('cache');
     const fondu = cacherPlein(lp);
-    const vol = await voler(copie, petit, grand, true, false);
+    const vol = await voler(copie, petit, grand, true, false, 'carte', incl);
     if (L.poche) {
       const descente = src.animate([{ transform: `translateY(${SORTIE}%)` }, { transform: 'translateY(0)' }], { duration: 380, easing: 'cubic-bezier(.3,.6,.3,1)' });
       src.getAnimations().filter(a => a !== descente).forEach(a => a.cancel());
