@@ -449,11 +449,13 @@ const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); i
 // (% du calque agrandi ; toujours une marge, pour que son bord n'entre jamais dans la carte)
 const BALAYAGE = { 'peu-commune': 24, rare: 24, holo: 24, 'full-art': 24, secrete: 24, '': 18 };
 const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-nacre,.c3-carton,.c3-ct>i,.c3-cpr>i')], nappe: [...el.querySelectorAll('.c3-pail,.c3-teinte')], tuile: [...el.querySelectorAll('.c3-ct b,.c3-cpr b')], fx: [...el.querySelectorAll('.c3-fx')] });
-function inclinerVite(el, x, y, force, gyro) {
+// pose : celle de la carte, quand elle n'est pas celle de la lumière (grille figée pendant un défilement)
+function inclinerVite(el, x, y, force, gyro, pose) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;
   force = force == null ? 12 : force;
   if (!el.classList.contains('gyro')) { el.classList.add('gyro', 'actif'); el._couches = null; }
-  inn.style.transform = `rotateY(${((x - 0.5) * force).toFixed(2)}deg) rotateX(${((0.5 - y) * force * 0.85).toFixed(2)}deg) scale(var(--sc,1))`;
+  const px = pose ? pose.x : x, py = pose ? pose.y : y;
+  inn.style.transform = `rotateY(${((px - 0.5) * force).toFixed(2)}deg) rotateX(${((0.5 - py) * force * 0.85).toFixed(2)}deg) scale(var(--sc,1))`;
   const a = BALAYAGE[el.dataset.r || ''] || 20, c = couchesDe(el);
   const dx = (0.5 - x) * 2 * a, dy = (0.5 - y) * 2 * a;
   for (const f of c.lum) f.style.translate = `${dx.toFixed(2)}% ${dy.toFixed(2)}%`;
@@ -504,8 +506,10 @@ function brancherRelief(zone, trouver, force) {
 // ================= Gyroscope (téléphone) =================
 // Sur téléphone, pas de souris : c'est en inclinant le téléphone qu'on incline la grande carte (loupe,
 // booster, aperçu de l'atelier) et que son reflet glisse. La carte part dans le sens contraire du
-// téléphone, comme si elle restait face à soi pendant que le téléphone bouge. Sans grande carte, les
-// cartes à l'écran (grilles, classeur) restent droites : seul leur reflet suit le téléphone.
+// téléphone, comme si elle restait face à soi pendant que le téléphone bouge. Sans grande carte, le
+// reflet des cartes à l'écran suit le téléphone ; dans l'onglet Cartes, elles penchent aussi, à peine
+// (3°), et se figent en douceur pendant qu'on fait défiler ; ailleurs (classeur, fin d'un booster),
+// elles restent à plat.
 // Le « tout droit » est la façon dont le téléphone est tenu quand une carte apparaît ; il suit
 // ensuite, très lentement, la main. Le gyroscope écoute dès l'ouverture de l'application, sans
 // s'arrêter tant qu'elle est à l'écran. Sur iPhone, il faut une autorisation, qu'Apple n'accorde
@@ -515,6 +519,11 @@ const Gyro = (() => {
   const sources = [];               // [trouver, force], dans l'ordre de priorité
   let ecoute = false, refus = false, accorde = false, cible = null, force = 12, base = null, doigt = false;
   let voulu = null, actuel = null, boucle = 0, prec = 0, groupe = [], vuGroupe = -1e9;
+  // la grille : sa pose (pg) suit celle du téléphone, freinée par « suivi » (1 : elle suit ; 0 : figée,
+  // pendant un défilement et un court instant après) ; elle ralentit puis repart, sans à-coup
+  let pg = null, suivi = 1, defile = -1e9;
+  const GRILLE = 6;   // ± 3° au plus (la grande carte : ± 12°)
+  const forceGroupe = el => (el.closest('#tcContenu') ? GRILLE : 0);
   const borneG = v => Math.max(-0.5, Math.min(0.5, v));
   function trouverCible() { for (const [t, f] of sources) { const el = t(); if (el && el.isConnected) return [el, f]; } return null; }
   // Les cartes vivantes visibles, revues de temps en temps (pas à chaque image). Celles qui
@@ -524,7 +533,7 @@ const Gyro = (() => {
     vuGroupe = t;
     const neuf = cible || doigt ? [] : [...document.querySelectorAll('.c3.vivant')].filter(el => el.offsetParent && visibleA(el.getBoundingClientRect()));
     for (const el of groupe) if (!neuf.includes(el)) lacherVite(el);
-    if (actuel) for (const el of neuf) if (!groupe.includes(el)) inclinerVite(el, actuel.x, actuel.y, 0, true);
+    if (actuel) for (const el of neuf) if (!groupe.includes(el)) inclinerVite(el, actuel.x, actuel.y, forceGroupe(el), true, pg);
     groupe = neuf;
   }
   // Chaque mesure donne seulement la pose voulue ; les cartes la rejoignent en douceur, image par image.
@@ -532,7 +541,7 @@ const Gyro = (() => {
     if (e.beta == null || e.gamma == null) return;
     if (doigt) return;                                        // un doigt tient la grande carte
     const t = performance.now(), c = trouverCible(), el = c ? c[0] : null;
-    if (el !== cible) { if (cible) lacherVite(cible); cible = el; force = c ? c[1] : 12; actuel = null; if (el) base = null; majGroupe(t, true); }
+    if (el !== cible) { if (cible) lacherVite(cible); cible = el; force = c ? c[1] : 12; actuel = null; pg = null; if (el) base = null; majGroupe(t, true); }
     else if (!cible) majGroupe(t);
     if (!cible && !groupe.length) return;                    // rien à bouger : on attend, sans s'arrêter d'écouter
     const b = e.beta, g = e.gamma;
@@ -541,8 +550,9 @@ const Gyro = (() => {
     if (!base || Math.abs(g - base.g) > 70 || Math.abs(b - base.b) > 70) base = { b, g };
     base.b += (b - base.b) * 0.003; base.g += (g - base.g) * 0.003;
     voulu = { x: 0.5 - borneG((g - base.g) / 40), y: 0.5 - borneG((b - base.b) / 40) };   // en sens contraire du téléphone
-    if (!boucle) { prec = 0; boucle = requestAnimationFrame(animer); }
+    relancer();
   }
+  function relancer() { if (!boucle && voulu) { prec = 0; boucle = requestAnimationFrame(animer); } }
   function animer(t) {
     boucle = 0;
     if (!voulu || doigt) return;
@@ -550,12 +560,25 @@ const Gyro = (() => {
     const k = 1 - Math.exp(-dt / 70);
     if (!actuel) actuel = { x: 0.5, y: 0.5 };
     actuel.x += (voulu.x - actuel.x) * k; actuel.y += (voulu.y - actuel.y) * k;
-    // la grande carte penche avec le téléphone ; dans les grilles et le classeur, les cartes restent droites et seul leur reflet glisse
-    if (cible) { if (!cible.isConnected) return; inclinerVite(cible, actuel.x, actuel.y, force, true); }
-    else for (const el of groupe) inclinerVite(el, actuel.x, actuel.y, 0, true);
-    if (Math.abs(voulu.x - actuel.x) + Math.abs(voulu.y - actuel.y) > 0.0006) boucle = requestAnimationFrame(animer);
+    // la grande carte penche avec le téléphone ; les autres cartes, à peine (onglet Cartes) ou pas du tout
+    if (cible) {
+      if (!cible.isConnected) return; inclinerVite(cible, actuel.x, actuel.y, force, true);
+      if (Math.abs(voulu.x - actuel.x) + Math.abs(voulu.y - actuel.y) > 0.0006) boucle = requestAnimationFrame(animer);
+      return;
+    }
+    // pendant un défilement, la grille ralentit jusqu'à se figer ; ensuite, elle rejoint en douceur la pose du téléphone
+    const fige = t - defile < 180;
+    suivi += ((fige ? 0 : 1) - suivi) * (1 - Math.exp(-dt / (fige ? 80 : 320)));
+    if (!pg) pg = { x: actuel.x, y: actuel.y };
+    const kg = k * suivi;
+    pg.x += (actuel.x - pg.x) * kg; pg.y += (actuel.y - pg.y) * kg;
+    for (const el of groupe) inclinerVite(el, actuel.x, actuel.y, forceGroupe(el), true, pg);
+    const reste = Math.abs(voulu.x - actuel.x) + Math.abs(voulu.y - actuel.y) + Math.abs(actuel.x - pg.x) + Math.abs(actuel.y - pg.y);
+    if (reste > 0.0006 || fige || suivi < 0.995) boucle = requestAnimationFrame(animer);
   }
-  function lacherTout() { if (cible) lacherVite(cible); cible = null; for (const el of groupe) lacherVite(el); groupe = []; }
+  // un défilement, n'importe où : la grille se fige (la boucle tourne pour la faire repartir ensuite)
+  if (dispo) document.addEventListener('scroll', () => { defile = performance.now(); relancer(); }, { capture: true, passive: true });
+  function lacherTout() { if (cible) lacherVite(cible); cible = null; for (const el of groupe) lacherVite(el); groupe = []; pg = null; }
   function lancer() { accorde = true; if (ecoute) return; ecoute = true; base = null; vuGroupe = -1e9; window.addEventListener('deviceorientation', surOrientation); }
   function arreter() { if (!ecoute) return; ecoute = false; window.removeEventListener('deviceorientation', surOrientation); lacherTout(); voulu = actuel = null; }
   function demander() {
@@ -579,7 +602,7 @@ const Gyro = (() => {
       if (document.visibilityState === 'hidden') arreter(); else if (accorde) { lancer(); base = null; actuel = null; }
     });
   }
-  return { dispo, demander, brancher: (trouver, f) => sources.push([trouver, f]), doigt: v => { doigt = v; if (v) { cible = null; actuel = null; for (const el of groupe) lacherVite(el); groupe = []; } } };
+  return { dispo, demander, brancher: (trouver, f) => sources.push([trouver, f]), doigt: v => { doigt = v; if (v) { cible = null; actuel = null; pg = null; for (const el of groupe) lacherVite(el); groupe = []; } } };
 })();
 
 // ================= Petites animations =================
