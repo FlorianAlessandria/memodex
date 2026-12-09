@@ -491,20 +491,32 @@ function brancherSurvol(zone, force, sel) {
 // Relief d'une grande carte (loupe, booster) : à la souris quand elle passe dessus, au doigt quand
 // on glisse dessus. Un simple toucher (retourner la carte, passer à la suivante) ne la fait pas
 // pencher : elle ne suit le doigt qu'une fois qu'il a glissé de quelques pixels, et elle le rejoint
-// en douceur depuis sa pose du moment. Après un glissé, le toucher ne compte pas comme un clic.
+// en douceur depuis sa pose du moment. Le doigt levé, elle revient lentement face à soi (accélère,
+// puis ralentit), et le gyroscope la reprend là, sans à-coup. Après un glissé, le toucher ne compte
+// pas comme un clic.
 // Les boutons autour (fermer, carte précédente ou suivante…) et le fond ne la font pas pencher.
 const CONTROLES = 'button,a,input,select,textarea,label,[role=button]:not(.c3)';
 function brancherRelief(zone, trouver, force) {
-  let depart = null, doigt = null, cible = null, cur = null, boucle = 0, prec = 0, finGlisse = -1e9;
+  let depart = null, doigt = null, cible = null, cur = null, boucle = 0, prec = 0, finGlisse = -1e9, retour = null;
+  const RETOUR = 750;   // ms pour revenir face à soi
   // la souris fait pencher la carte un peu avant de l'atteindre ; le doigt, seulement posé sur la carte
   const pres = (c, e, marge) => { const r = c.getBoundingClientRect(), m = r.width * (marge == null ? 0.18 : marge); return e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m; };
   const viser = (c, e) => { const r = c.getBoundingClientRect(); if (r.width) cible = [borne((e.clientX - r.left) / r.width), borne((e.clientY - r.top) / r.height)]; };
   function suivre(t) {
-    boucle = 0; if (!doigt || !doigt.isConnected) return;
+    boucle = 0;
+    if (!doigt || !doigt.isConnected) { if (retour) { retour = null; doigt = null; Gyro.doigt(false); } return; }
     const dt = prec ? Math.min(50, t - prec) : 16; prec = t;
-    const k = 1 - Math.exp(-dt / 60);
-    cur[0] += (cible[0] - cur[0]) * k; cur[1] += (cible[1] - cur[1]) * k;
-    inclinerVite(doigt, cur[0], cur[1], force);
+    if (retour) {
+      // retour face à soi : départ et arrivée en douceur (cubique)
+      const u = Math.min(1, (t - retour.t0) / RETOUR), e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(2 - 2 * u, 3) / 2;
+      cur = [retour.de[0] + (0.5 - retour.de[0]) * e, retour.de[1] + (0.5 - retour.de[1]) * e];
+      inclinerVite(doigt, cur[0], cur[1], force);
+      if (u >= 1) { const el = doigt; doigt = null; retour = null; relacher(el); Gyro.doigt(false); return; }   // face à soi : le gyroscope reprend
+    } else {
+      const k = 1 - Math.exp(-dt / 60);
+      cur[0] += (cible[0] - cur[0]) * k; cur[1] += (cible[1] - cur[1]) * k;
+      inclinerVite(doigt, cur[0], cur[1], force);
+    }
     boucle = requestAnimationFrame(suivre);
   }
   zone.addEventListener('pointerdown', e => {
@@ -515,10 +527,10 @@ function brancherRelief(zone, trouver, force) {
   zone.addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') {
       if (!depart) return;
-      if (!doigt) {
+      if (!doigt || retour) {
         if (Math.hypot(e.clientX - depart.x, e.clientY - depart.y) < 10) return;   // pas encore un glissé
-        doigt = depart.c; Gyro.doigt(true);
-        cur = (doigt._xy || [0.5, 0.5]).slice(); prec = 0;
+        if (!retour || doigt !== depart.c) { if (doigt && doigt !== depart.c) relacher(doigt); cur = (depart.c._xy || [0.5, 0.5]).slice(); }
+        doigt = depart.c; retour = null; Gyro.doigt(true); prec = 0;   // (repris pendant son retour : il repart de là où elle est)
       }
       viser(doigt, e);
       if (!boucle) boucle = requestAnimationFrame(suivre);
@@ -529,8 +541,8 @@ function brancherRelief(zone, trouver, force) {
   });
   const fin = e => {
     if (e.pointerType === 'mouse') return;
-    if (doigt) { cancelAnimationFrame(boucle); boucle = 0; relacher(doigt); Gyro.doigt(false); finGlisse = performance.now(); }
-    doigt = null; depart = null;
+    if (doigt && !retour) { retour = { de: cur.slice(), t0: performance.now() }; finGlisse = retour.t0; if (!boucle) boucle = requestAnimationFrame(suivre); }
+    depart = null;
   };
   zone.addEventListener('pointerup', fin); zone.addEventListener('pointercancel', fin);
   zone.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') relacher(trouver()); });
