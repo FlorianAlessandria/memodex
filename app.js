@@ -511,7 +511,9 @@ function brancherRelief(zone, trouver, force) {
 // (3°), et se figent en douceur pendant qu'on fait défiler ; ailleurs (classeur, fin d'un booster),
 // elles restent à plat.
 // Le « tout droit » est la façon dont le téléphone est tenu quand une carte apparaît ; il suit
-// ensuite, très lentement, la main. Le gyroscope écoute dès l'ouverture de l'application, sans
+// ensuite, très lentement, la main. Les mouvements sont mesurés par rapport au téléphone lui-même
+// (sa rotation depuis le « tout droit »), et non par rapport au sol : assis, debout ou allongé
+// dans un lit, la carte réagit de la même façon, sans à-coup. Le gyroscope écoute dès l'ouverture de l'application, sans
 // s'arrêter tant qu'elle est à l'écran. Sur iPhone, il faut une autorisation, qu'Apple n'accorde
 // qu'après un geste : elle est demandée au tout premier toucher, n'importe où.
 const Gyro = (() => {
@@ -525,6 +527,18 @@ const Gyro = (() => {
   const GRILLE = 6;   // ± 3° au plus (la grande carte : ± 12°)
   const forceGroupe = el => (el.closest('#tcContenu') ? GRILLE : 0);
   const borneG = v => Math.max(-0.5, Math.min(0.5, v));
+  // L'orientation annoncée (alpha, bêta, gamma) devient un quaternion : contrairement aux angles, il
+  // ne saute pas quand le téléphone passe à la verticale ou écran vers le bas (allongé sur le dos).
+  const RAD = Math.PI / 180, COS35 = Math.cos(35 * RAD);
+  const mulQ = (p, q) => [p[0] * q[0] - p[1] * q[1] - p[2] * q[2] - p[3] * q[3], p[0] * q[1] + p[1] * q[0] + p[2] * q[3] - p[3] * q[2], p[0] * q[2] - p[1] * q[3] + p[2] * q[0] + p[3] * q[1], p[0] * q[3] + p[1] * q[2] - p[2] * q[1] + p[3] * q[0]];
+  const scal = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2] + p[3] * q[3];
+  function quatDe(a, b, g) {
+    const h = v => [Math.cos(v * RAD / 2), Math.sin(v * RAD / 2)];
+    const [ca, sa] = h(a || 0), [cb, sb] = h(b), [cg, sg] = h(g);
+    return mulQ(mulQ([ca, 0, 0, sa], [cb, sb, 0, 0]), [cg, 0, sg, 0]);
+  }
+  // l'écran tourné (paysage) : les axes de l'écran ne sont plus ceux du téléphone
+  const angleEcran = () => (screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (typeof window.orientation === 'number' ? window.orientation : 0)) * RAD;
   function trouverCible() { for (const [t, f] of sources) { const el = t(); if (el && el.isConnected) return [el, f]; } return null; }
   // Les cartes vivantes visibles, revues de temps en temps (pas à chaque image). Celles qui
   // arrivent prennent tout de suite la pose du téléphone ; celles qui partent sont lâchées.
@@ -544,12 +558,20 @@ const Gyro = (() => {
     if (el !== cible) { if (cible) lacherVite(cible); cible = el; force = c ? c[1] : 12; actuel = null; pg = null; if (el) base = null; majGroupe(t, true); }
     else if (!cible) majGroupe(t);
     if (!cible && !groupe.length) return;                    // rien à bouger : on attend, sans s'arrêter d'écouter
-    const b = e.beta, g = e.gamma;
-    // au premier relevé, ou après un saut (téléphone presque vertical), on repart de là ;
-    // ensuite, le « tout droit » suit très doucement la façon de tenir le téléphone
-    if (!base || Math.abs(g - base.g) > 70 || Math.abs(b - base.b) > 70) base = { b, g };
-    base.b += (b - base.b) * 0.003; base.g += (g - base.g) * 0.003;
-    voulu = { x: 0.5 - borneG((g - base.g) / 40), y: 0.5 - borneG((b - base.b) / 40) };   // en sens contraire du téléphone
+    const q = quatDe(e.alpha, e.beta, e.gamma);
+    // au premier relevé, ou après un grand changement (plus de 70° : on s'est retourné), on repart
+    // de là ; ensuite, le « tout droit » suit très doucement la façon de tenir le téléphone
+    if (base && Math.abs(scal(base, q)) < COS35) base = null;
+    if (!base) base = q.slice();
+    const sg = scal(base, q) < 0 ? -1 : 1;
+    for (let i = 0; i < 4; i++) base[i] += (sg * q[i] - base[i]) * 0.003;
+    const nb = Math.hypot(base[0], base[1], base[2], base[3]); for (let i = 0; i < 4; i++) base[i] /= nb;
+    // la rotation depuis le « tout droit », autour des axes du téléphone (en degrés)
+    let r = mulQ([base[0], -base[1], -base[2], -base[3]], q); if (r[0] < 0) r = r.map(v => -v);
+    const n = Math.hypot(r[1], r[2], r[3]), k = n > 1e-9 ? 2 * Math.atan2(n, r[0]) / n / RAD : 2 / RAD;
+    const rx = r[1] * k, ry = r[2] * k, ae = angleEcran();
+    const avant = rx * Math.cos(ae) - ry * Math.sin(ae), cote = rx * Math.sin(ae) + ry * Math.cos(ae);
+    voulu = { x: 0.5 - borneG(cote / 40), y: 0.5 - borneG(avant / 40) };   // en sens contraire du téléphone
     relancer();
   }
   function relancer() { if (!boucle && voulu) { prec = 0; boucle = requestAnimationFrame(animer); } }
