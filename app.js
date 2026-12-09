@@ -339,10 +339,11 @@ const svgSymbole = (sym, taille) => `<svg class="symb" viewBox="0 0 24 24" width
 // Partout (booster, toutes les cartes, loupe, atelier, classeur), une carte a du relief : elle
 // s'incline sous la souris ou le doigt, et au gyroscope pour une grande carte (loupe, booster, aperçu
 // de l'atelier). Son reflet est toujours là et s'avive quand elle bouge. Il dépend seulement de la
-// rareté, il n'y a rien à choisir, et il est d'autant plus travaillé que la carte est rare : commune
+// rareté, il n'y a rien à choisir, et chaque rareté ajoute quelque chose à la précédente : commune
 // (léger reflet de carton), peu commune (reflet d'argent), rare (reflet d'or doublé d'un filet), holo
-// (reflet irisé sur une nappe d'arc-en-ciel pâle), full art (reflet de nacre sur une nappe nacrée),
-// secrète (deux prismes, un éclair qui passe et des étoiles).
+// (une irisation légère et un reflet irisé), full art (nacre, reflet irisé plus appuyé, fines lignes),
+// secrète (deux prismes, un éclair qui passe, des étoiles et les mêmes fines lignes). Une carte promo
+// garde l'effet de sa rareté et y ajoute un semis de petites étoiles.
 // À l'impression, rien : un film se pose ensuite.
 const RARETES_FX = ['peu-commune', 'rare', 'holo', 'full-art', 'secrete'];
 const rareteFx = c => (!c || c.categorie === 'theme' || !RARETES_FX.includes(c.rarete) ? '' : c.rarete);
@@ -358,18 +359,23 @@ const ETOILES_SVG = (() => {
   return `<svg class="c3-etoiles" viewBox="0 0 100 140" preserveAspectRatio="none" aria-hidden="true">${s}</svg>`;
   function f2(n) { return Math.round(n * 10) / 10; }
 })();
-// Les calques d'une carte : le reflet ; la nappe, en sens contraire (holo, full art, secrète) ; la
-// texture, que le reflet révèle en passant (holo : glace brisée, full art : gravure, secrète :
-// facettes de prisme, carte promo : étoiles) ; l'éclair et les étoiles (secrète).
+// Les calques d'une carte, de dessous à dessus : la nappe (full art : nacre ; secrète : second prisme),
+// qui glisse en sens contraire de la lumière ; la seconde nacre (full art) ; la teinte irisée (holo,
+// full art) ; l'éclair (secrète) ; le reflet ; les fines lignes (full art, secrète) ; les étoiles de
+// la carte promo ; les étoiles qui scintillent (secrète).
 const promoFx = c => !!(c && c.promo && c.categorie !== 'theme');
+const couche = (cls, dedans) => `<div class="c3-fx c3-cadre ${cls}">${dedans}</div>`;
 function couchesFx(r, promo) {
-  const tex = promo || ['holo', 'full-art', 'secrete'].includes(r) ? '<div class="c3-fx c3-cadre c3-ct"><i><b></b></i></div>' : '';
-  if (!r) return '<div class="c3-fx c3-cadre c3-cc"><div class="c3-carton"></div></div>' + tex;   // carte simple : un léger reflet de carton
-  let h = '<div class="c3-fx c3-cadre c3-cf"><div class="c3-foil"></div></div>';
-  if (['holo', 'full-art', 'secrete'].includes(r)) h += '<div class="c3-fx c3-cadre c3-cp"><div class="c3-pail"></div></div>';
-  h += tex;
-  if (r === 'secrete') h += '<div class="c3-fx c3-cadre c3-cg"><div class="c3-glint"></div></div>' + ETOILES_SVG;
-  return h;
+  const pr = promo ? couche('c3-cpr', '<i><b></b></i>') : '';
+  if (!r) return couche('c3-cc', '<div class="c3-carton"></div>') + pr;   // carte simple : un léger reflet de carton
+  let h = '';
+  if (r === 'full-art' || r === 'secrete') h += couche('c3-cp', '<div class="c3-pail"></div>');
+  if (r === 'full-art') h += couche('c3-cn', '<div class="c3-nacre"></div>');
+  if (r === 'holo' || r === 'full-art') h += couche('c3-ci', '<div class="c3-teinte"></div>');
+  if (r === 'secrete') h += couche('c3-cg', '<div class="c3-glint"></div>');
+  h += couche('c3-cf', '<div class="c3-foil"></div>');
+  if (r === 'full-art' || r === 'secrete') h += couche('c3-ct', '<i><b></b></i>');
+  return h + pr + (r === 'secrete' ? ETOILES_SVG : '');
 }
 // Une carte vivante. svg peut être vide : il sera mis plus tard dans .c3-svg.
 function htmlCarte(c, svg, o) {
@@ -389,35 +395,13 @@ function majFx(el, r, c) {
   inn.insertAdjacentHTML('beforeend', couchesFx(r, pr));
   el._couches = null;
 }
-// Les textures : de petites tuiles dessinées une fois ; elles suivent la taille de la carte.
+// Les étoiles de la carte promo : une petite tuile dessinée une fois ; elle suit la taille de la carte.
 (() => {
-  let g = 7;
-  const alea = () => { g = (g * 16807) % 2147483647; return g / 2147483647; };
   const a = v => Math.round(v * 100) / 100;
-  const tuile = (w, h, b) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${b}</svg>`)}")`;
-  // holo : glace brisée, des éclats de verre qui accrochent la lumière (grille déformée, qui se répète sans raccord)
-  const n = 5, S = 24, J = {};
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) J[i + ',' + j] = [(alea() - 0.5) * S * 0.7, (alea() - 0.5) * S * 0.7, alea(), alea()];
-  const P = (i, j) => { const k = J[((i % n) + n) % n + ',' + ((j % n) + n) % n]; return [i * S + k[0], j * S + k[1]]; };
-  let glace = '';
-  for (let i = -1; i <= n; i++) for (let j = -1; j <= n; j++) {
-    const k = J[((i % n) + n) % n + ',' + ((j % n) + n) % n], p = P(i, j), q = P(i + 1, j), r = P(i, j + 1), t = P(i + 1, j + 1);
-    const tri = (u, v, w, o) => `<path d="M${a(u[0])} ${a(u[1])}L${a(v[0])} ${a(v[1])}L${a(w[0])} ${a(w[1])}Z" fill="#fff" fill-opacity="${a(o)}"/>`;
-    glace += tri(p, q, t, 0.05 + k[2] * 0.45) + tri(p, t, r, 0.05 + k[3] * 0.45);
-  }
-  glace = `<g stroke="#fff" stroke-opacity=".7" stroke-width=".6" stroke-linejoin="round">${glace}</g>`;
-  // full art : une guilloche, des vagues fines et décalées, comme la gravure d'un billet
-  let grav = '<g fill="none" stroke="#fff" stroke-width=".5" stroke-opacity=".95">';
-  for (let k = 0; k < 5; k++) { const y = a(2.3 + k * 4.6); grav += `<path d="M0 ${y}C5.75 ${a(y - 2.6)} 5.75 ${a(y + 2.6)} 11.5 ${y}S17.25 ${a(y - 2.6)} 23 ${y}S28.75 ${a(y + 2.6)} 34.5 ${y}S40.25 ${a(y - 2.6)} 46 ${y}"/>`; }
-  grav += '</g>';
-  // secrète : des facettes de prisme taillées en losange
-  const fac = '<path d="M12 0L24 12L12 12Z" fill="#fff" fill-opacity=".38"/><path d="M0 12L12 12L12 24Z" fill="#fff" fill-opacity=".22"/><path d="M12 0L24 12L12 24L0 12Z" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width=".4"/>';
-  // promo : un semis d'étoiles
-  const etoile = (x, y, R, o) => { let d = ''; for (let i = 0; i < 10; i++) { const an = Math.PI * i / 5 - Math.PI / 2, rr = i % 2 ? R * 0.42 : R; d += (i ? 'L' : 'M') + a(x + Math.cos(an) * rr) + ' ' + a(y + Math.sin(an) * rr); } return `<path d="${d}Z" fill="#fff" fill-opacity="${o}"/>`; };
-  const promo = etoile(14, 15, 7, 0.95) + etoile(44, 40, 5, 0.8) + etoile(40, 10, 3, 0.7) + etoile(12, 46, 3.4, 0.75) + etoile(30, 28, 2, 0.6) + etoile(54, 54, 2.4, 0.6);
+  const etoile = (x, y, R) => { let d = ''; for (let i = 0; i < 10; i++) { const an = Math.PI * i / 5 - Math.PI / 2, rr = i % 2 ? R * 0.42 : R; d += (i ? 'L' : 'M') + a(x + Math.cos(an) * rr) + ' ' + a(y + Math.sin(an) * rr); } return `<path d="${d}Z" fill="#fff"/>`; };
+  const tuile = `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">${etoile(11, 11, 4.2) + etoile(33, 33, 4.2)}</svg>`;
   const st = document.createElement('style');
-  st.textContent = `.c3[data-r=holo] .c3-ct b{background-image:${tuile(n * S, n * S, glace)}}.c3[data-r=full-art] .c3-ct b{background-image:${tuile(46, 23, grav)}}` +
-    `.c3[data-r=secrete] .c3-ct b{background-image:${tuile(24, 24, fac)}}.c3[data-promo] .c3-ct b{background-image:${tuile(60, 60, promo)}}`;
+  st.textContent = `.c3-cpr b{background-image:url("data:image/svg+xml,${encodeURIComponent(tuile)}")}`;
   document.head.appendChild(st);
 })();
 const borne = v => Math.min(1, Math.max(0, v));
@@ -445,7 +429,7 @@ const versPointeur = (el, e, force) => { const r = el.getBoundingClientRect(); i
 // s'avive d'autant plus que la carte penche ; tenue droite, il revient à son éclat de repos.
 // (% du calque agrandi ; toujours une marge, pour que son bord n'entre jamais dans la carte)
 const BALAYAGE = { 'peu-commune': 24, rare: 24, holo: 24, 'full-art': 24, secrete: 24, '': 18 };
-const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-carton,.c3-ct>i')], nappe: [...el.querySelectorAll('.c3-pail')], tuile: [...el.querySelectorAll('.c3-ct b')], fx: [...el.querySelectorAll('.c3-fx')] });
+const couchesDe = el => el._couches || (el._couches = { lum: [...el.querySelectorAll('.c3-foil,.c3-nacre,.c3-carton,.c3-ct>i,.c3-cpr>i')], nappe: [...el.querySelectorAll('.c3-pail,.c3-teinte')], tuile: [...el.querySelectorAll('.c3-ct b,.c3-cpr b')], fx: [...el.querySelectorAll('.c3-fx')] });
 function inclinerVite(el, x, y, force, gyro) {
   const inn = el && el.querySelector('.c3-in'); if (!inn) return;
   force = force == null ? 12 : force;
