@@ -2505,13 +2505,18 @@ const O = { k: null, cartes: [], i: 0, etat: 'ferme', jeton: 0, occupe: false, f
 const NIVEAU = { '': 0, 'peu-commune': 1, rare: 1, holo: 2, 'full-art': 3, secrete: 4 };
 // Le booster entier tient à l'écran, centré sur l'écran : sous le titre, au-dessus du texte de la
 // barre du bas (le haut de cette barre est une marge vide), avec un peu de place pour flotter.
+// Le booster prend toute la place libre entre le titre et le bas de l'écran (il y est centré), en
+// gardant de quoi flotter : 18 px sous le titre, 10 px sur les côtés, et il passe sous le bouton
+// fermer s'il est assez large pour l'atteindre. Sur un téléphone en hauteur, c'est la largeur qui le limite.
 function tailleOuverture() {
   const ov = $('#ouverture'), sc = $('#oScene'); if (!sc || !ov.clientHeight) return;
-  const r = ov.getBoundingClientRect(), C = r.height / 2;
-  const haut = $('#oTitre').getBoundingClientRect().bottom - r.top + 12;
-  const bas = $('#ouverture .o-bas').getBoundingClientRect().top - r.top + 6;
-  const H = 2 * Math.min(C - haut, bas - C), W = sc.clientWidth - 28;
-  sc.style.setProperty('--ph', Math.max(220, Math.floor(Math.min(H, W * 118 / 72))) + 'px');
+  const r = ov.getBoundingClientRect(), f = $('#oFermer').getBoundingClientRect();
+  const bas = Math.round($('#ouverture .o-bas').getBoundingClientRect().top - r.top + 6), W = ov.clientWidth - 20;
+  const taille = haut => Math.max(220, Math.floor(Math.min(bas - haut, W * 118 / 72)));
+  let haut = Math.round($('#oTitre').getBoundingClientRect().bottom - r.top + 18), ph = taille(haut);
+  if (r.width / 2 + ph * 36 / 118 > f.left - r.left - 6) { haut = Math.max(haut, Math.round(f.bottom - r.top + 16)); ph = taille(haut); }
+  ov.style.setProperty('--o-haut', haut + 'px'); ov.style.setProperty('--o-bas', Math.max(0, r.height - bas) + 'px');
+  sc.style.setProperty('--ph', ph + 'px');
 }
 async function ouvrirBooster(k) {
   const s = S.series[k]; if (!s || !estVisible(s)) { location.hash = '#/'; return; }
@@ -2635,7 +2640,7 @@ function ajouterCouche(n) {
   const r = rareteFx(c), el = document.createElement('div');
   el.className = 'o-carte'; el.dataset.n = n; el.dataset.r = r;
   placerCouche(el);
-  el.innerHTML = `<div class="o-lueur"></div><div class="c3" data-r="${r}"${promoFx(c) ? ' data-promo="1"' : ''} data-fen="${fenDe(c)}"><div class="c3-in"><div class="o-flip"><div class="face dos"><div class="c3-svg">${svgVerso()}</div></div><div class="face recto"><div class="c3-svg"><div class="chargement"></div></div>${couchesFx(r, promoFx(c))}</div></div></div></div>`;
+  el.innerHTML = `<div class="o-lueur"><i></i></div><div class="c3" data-r="${r}"${promoFx(c) ? ' data-promo="1"' : ''} data-fen="${fenDe(c)}"><div class="c3-in"><div class="o-flip"><div class="face dos"><div class="c3-svg">${svgVerso()}</div></div><div class="face recto"><div class="c3-svg"><div class="chargement"></div></div>${couchesFx(r, promoFx(c))}</div></div></div></div>`;
   t.appendChild(el);
   svgVignette(c).then(svg => { const f = el.querySelector('.recto .c3-svg'); if (f) f.innerHTML = svg; });
 }
