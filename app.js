@@ -2630,11 +2630,11 @@ async function dechirer() {
   $('#oActions').innerHTML = '<button class="btn" type="button" data-act="tout">Tout voir</button>';
   majAideOuverture(false);
 }
-// La pile montre PILE cartes (la première et trois dos derrière, en éventail). Une carte de plus attend,
+// La pile montre PILE cartes (la première et trois dos derrière, un peu en désordre). Une carte de plus attend,
 // cachée exactement sous la dernière : quand une carte part, la pile reste entière tant qu'il en reste.
-// --i : la place dans l'éventail (0 à 3) ; --z : l'ordre, du dessus vers le dessous.
+// data-i : la place dans la pile (0 à 3 ; chacune un peu de travers) ; --z : l'ordre, du dessus vers le dessous.
 const PILE = 4;
-function placerCouche(el) { const d = +el.dataset.n - O.i; el.style.setProperty('--i', Math.min(PILE - 1, d)); el.style.setProperty('--z', d); }
+function placerCouche(el) { const d = +el.dataset.n - O.i; el.dataset.i = Math.min(PILE - 1, d); el.style.setProperty('--z', d); }
 function ajouterCouche(n) {
   const c = O.cartes[n], t = $('#oTable'); if (!c || !t || t.querySelector(`.o-carte[data-n="${n}"]`)) return;
   const r = rareteFx(c), el = document.createElement('div');
