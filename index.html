@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="memodex-version" content="a1d2667136">
+<meta name="memodex-version" content="adb1237ba5">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#22305A">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -231,7 +231,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 #ouverture:not(.fini) .o-bas{height:calc(98px + max(18px,env(safe-area-inset-bottom)));min-height:0}
 /* Pendant l'ouverture, le booster (puis ses cartes) est centré sur tout l'écran : la scène couvre l'écran
    entier et la barre du bas se pose par-dessus, sous le booster (sa taille : tailleOuverture, en JS). */
-#ouverture:not(.fini) #oScene{position:absolute;inset:var(--o-haut,0px) 0 var(--o-bas,0px);padding:0}
+#ouverture:not(.fini) #oScene{position:absolute;inset:0;padding:0}
 #ouverture:not(.fini) .o-bas{position:absolute;left:0;right:0;bottom:0}
 #oAide{font-weight:800;color:#C9D3F2;text-align:center;font-size:14px;line-height:19px;min-height:38px;max-width:100%;display:flex;flex-direction:column;align-items:center}
 #oAide>span{max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -240,7 +240,7 @@ body[data-vue=atelier] #vAtelier{display:grid}
 #oActions,.l-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 /* Taille : le booster entier tient à l'écran (calculée en JS : --ph) ; les cartes sont déjà
    dedans, à leur taille finale (61 × 85 mm dans un paquet de 72 × 118 mm). */
-#oScene{position:relative;width:100%;flex:1;min-height:0;display:grid;place-items:center;touch-action:none;padding-top:50px;--ph:600px;--pw:calc(var(--ph) * 72 / 118);--cw:calc(var(--pw) * 68 / 72);--ch:calc(var(--cw) * 704 / 504)}
+#oScene{position:relative;width:100%;flex:1;min-height:0;display:grid;place-items:center;touch-action:none;padding-top:50px;--ph:600px;--pw:calc(var(--ph) * 72 / 118);--cw:calc(var(--pw) * 61 / 72);--ch:calc(var(--cw) * 704 / 504)}
 #oScene>*{grid-area:1/1}
 .o-stage{position:relative;width:var(--pw);height:var(--ph)}
 .o-stage.flotte{animation:flotte 3.6s ease-in-out infinite}
@@ -260,19 +260,13 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .o-ligne{position:absolute;inset:0;z-index:4;pointer-events:none;filter:drop-shadow(0 0 3px rgba(255,236,170,.95)) drop-shadow(0 0 8px rgba(255,214,120,.6))}
 .o-ligne svg{width:100%;height:100%;display:block;overflow:visible}
 /* la table des cartes, à leur place dans le paquet */
-/* Les cartes occupent presque toute la largeur du booster (68 sur 72) et commencent sous la déchirure ;
-   les cartes de la pile, bien droites (de travers, leurs coins dépassaient en pointe derrière les coins
-   arrondis), se devinent juste en dessous, et restent cachées derrière le booster tant qu'il est fermé. */
-.o-table{position:absolute;left:calc(var(--pw) * 2 / 72);top:calc(var(--ph) * 18.5 / 118);width:var(--cw);height:var(--ch);z-index:1}
+.o-table{position:absolute;left:calc(var(--pw) * 5.5 / 72);top:calc(var(--ph) * 20 / 118);width:var(--cw);height:var(--ch);z-index:1}
 .o-rayons{position:absolute;left:50%;top:50%;width:250%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;opacity:0;z-index:0;background:repeating-conic-gradient(from 0deg,rgba(255,226,150,.5) 0deg 6deg,transparent 6deg 18deg);-webkit-mask:radial-gradient(circle,#000 8%,transparent 60%);mask:radial-gradient(circle,#000 8%,transparent 60%);transition:opacity .7s;animation:tourne 22s linear infinite;will-change:transform,opacity}
 .o-rayons.on{opacity:1}
 .o-rayons.argent{background:repeating-conic-gradient(from 0deg,rgba(214,232,255,.45) 0deg 6deg,transparent 6deg 18deg)}
 .o-rayons.pastel{background:repeating-conic-gradient(from 0deg,rgba(255,190,235,.45) 0deg 6deg,rgba(190,225,255,.3) 6deg 9deg,transparent 9deg 18deg)}
 @keyframes tourne{to{rotate:360deg}}
-.o-carte{position:absolute;inset:0;z-index:calc(20 - var(--z, var(--i)));transform:none;transition:transform .45s cubic-bezier(.2,.8,.2,1);will-change:transform}
-.o-carte[data-i="1"]{transform:translateY(.7%)}
-.o-carte[data-i="2"]{transform:translateY(1.4%)}
-.o-carte[data-i="3"]{transform:translateY(2.1%)}
+.o-carte{position:absolute;inset:0;z-index:calc(20 - var(--z, var(--i)));transform:translate(calc(var(--i) * 4px),calc(var(--i) * 4px)) rotate(calc(var(--i) * 1.2deg));transition:transform .45s cubic-bezier(.2,.8,.2,1);will-change:transform}
 .o-carte .c3{position:absolute;inset:0}
 .o-carte .c3-in{transform-style:preserve-3d;isolation:auto}
 .o-flip{position:absolute;inset:0;display:block;transform-style:preserve-3d;will-change:transform}
@@ -283,15 +277,11 @@ body[data-vue=atelier] #vAtelier{display:grid}
 @keyframes tremble{0%{translate:0 0}25%{translate:-2px 1px}50%{translate:2px -1px}75%{translate:-1px -2px}100%{translate:1px 2px}}
 /* lueurs : préparées une fois, on ne fait varier que leur opacité */
 .o-lueur{position:absolute;inset:0;border-radius:6.35%/4.55%;opacity:0;transition:opacity .45s ease;will-change:opacity;pointer-events:none}
-/* La lueur est l'ombre d'une carte posée loin à gauche (hors de vue) et décalée jusqu'ici : une ombre
-   n'est jamais dessinée sous sa propre carte, et ce trou se voyait quand la carte penche. Décalée, elle
-   est pleine, même derrière la carte. */
-.o-lueur i{position:absolute;top:0;bottom:0;width:100%;left:calc(var(--cw) * -3);border-radius:inherit;--d:calc(var(--cw) * 3)}
-.o-carte[data-r=peu-commune] .o-lueur i{box-shadow:var(--d) 0 22px 5px rgba(235,240,248,.75)}
-.o-carte[data-r=rare] .o-lueur i{box-shadow:var(--d) 0 24px 5px rgba(242,226,184,.7)}
-.o-carte[data-r=holo] .o-lueur i{box-shadow:var(--d) 0 28px 8px rgba(140,220,255,.8),var(--d) 0 72px 26px rgba(255,120,200,.42)}
-.o-carte[data-r=full-art] .o-lueur i{box-shadow:var(--d) 0 30px 10px rgba(255,255,255,.9),var(--d) 0 84px 30px rgba(214,196,255,.5)}
-.o-carte[data-r=secrete] .o-lueur i{box-shadow:var(--d) 0 30px 10px rgba(255,150,215,.85),var(--d) 0 64px 24px rgba(120,220,255,.6),var(--d) 0 120px 44px rgba(255,230,140,.45)}
+.o-carte[data-r=peu-commune] .o-lueur{box-shadow:0 0 22px 5px rgba(235,240,248,.75)}
+.o-carte[data-r=rare] .o-lueur{box-shadow:0 0 24px 5px rgba(242,226,184,.7)}
+.o-carte[data-r=holo] .o-lueur{box-shadow:0 0 28px 8px rgba(140,220,255,.8),0 0 72px 26px rgba(255,120,200,.42)}
+.o-carte[data-r=full-art] .o-lueur{box-shadow:0 0 30px 10px rgba(255,255,255,.9),0 0 84px 30px rgba(214,196,255,.5)}
+.o-carte[data-r=secrete] .o-lueur{box-shadow:0 0 30px 10px rgba(255,150,215,.85),0 0 64px 24px rgba(120,220,255,.6),0 0 120px 44px rgba(255,230,140,.45)}
 .o-carte.brille .o-lueur,.o-carte.dore .o-lueur{opacity:1}
 .o-carte.lueur .o-lueur{opacity:.6}
 .o-carte.retourne .o-lueur{opacity:0;transition-duration:.15s}
@@ -813,9 +803,9 @@ dialog.nouv .nv-rangee svg{width:84px;border-radius:5px}
 .galerie-rar{width:100%;max-width:100%}
 dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 </style>
-<script src="polices.js?v=a1d2667136"></script>
-<script src="donnees.js?v=a1d2667136"></script>
-<script src="moteur.js?v=a1d2667136"></script>
+<script src="polices.js?v=adb1237ba5"></script>
+<script src="donnees.js?v=adb1237ba5"></script>
+<script src="moteur.js?v=adb1237ba5"></script>
 </head>
 <body data-vue="etagere">
 <div class="app">
@@ -1023,8 +1013,8 @@ dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 <div id="tourner" aria-hidden="true"><svg viewBox="0 0 64 64" width="64" height="64"><rect x="20" y="8" width="24" height="44" rx="5" fill="none" stroke="#E8C46A" stroke-width="3.5"/><circle cx="32" cy="46" r="2.2" fill="#E8C46A"/><path d="M50 22a20 20 0 0 1 4 12" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round"/><path d="M54.5 28l-.5 6.5-5.5-3.5" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Tourne ton téléphone</b><span>Mémodex s’utilise en portrait.</span></div>
 <div id="toast" hidden><span id="toastTxt"></span><button type="button" id="toastAction">Annuler</button></div>
 <div id="print-root"></div>
-<script src="config.js?v=a1d2667136"></script>
-<script src="drive.js?v=a1d2667136"></script>
-<script src="app.js?v=a1d2667136"></script>
+<script src="config.js?v=adb1237ba5"></script>
+<script src="drive.js?v=adb1237ba5"></script>
+<script src="app.js?v=adb1237ba5"></script>
 </body>
 </html>
