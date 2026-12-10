@@ -2506,14 +2506,15 @@ const NIVEAU = { '': 0, 'peu-commune': 1, rare: 1, holo: 2, 'full-art': 3, secre
 // Le booster entier tient à l'écran, centré sur l'écran : sous le titre, au-dessus du texte de la
 // barre du bas (le haut de cette barre est une marge vide), avec un peu de place pour flotter.
 // Le booster prend toute la place libre entre le titre et le bas de l'écran (il y est centré), en
-// gardant de quoi flotter : 18 px sous le titre, 10 px sur les côtés, et il passe sous le bouton
-// fermer s'il est assez large pour l'atteindre. Sur un téléphone en hauteur, c'est la largeur qui le limite.
+// gardant de l'air autour : 24 px sous le titre, 20 px sur les côtés (les cartes à une trentaine de
+// pixels des bords), et il passe sous le bouton fermer s'il est assez large pour l'atteindre. Sur un
+// téléphone en hauteur, c'est la largeur qui le limite.
 function tailleOuverture() {
   const ov = $('#ouverture'), sc = $('#oScene'); if (!sc || !ov.clientHeight) return;
   const r = ov.getBoundingClientRect(), f = $('#oFermer').getBoundingClientRect();
-  const bas = Math.round($('#ouverture .o-bas').getBoundingClientRect().top - r.top + 6), W = ov.clientWidth - 20;
+  const bas = Math.round($('#ouverture .o-bas').getBoundingClientRect().top - r.top - 4), W = ov.clientWidth - 40;
   const taille = haut => Math.max(220, Math.floor(Math.min(bas - haut, W * 118 / 72)));
-  let haut = Math.round($('#oTitre').getBoundingClientRect().bottom - r.top + 18), ph = taille(haut);
+  let haut = Math.round($('#oTitre').getBoundingClientRect().bottom - r.top + 24), ph = taille(haut);
   if (r.width / 2 + ph * 36 / 118 > f.left - r.left - 6) { haut = Math.max(haut, Math.round(f.bottom - r.top + 16)); ph = taille(haut); }
   ov.style.setProperty('--o-haut', haut + 'px'); ov.style.setProperty('--o-bas', Math.max(0, r.height - bas) + 'px');
   sc.style.setProperty('--ph', ph + 'px');
@@ -2630,9 +2631,9 @@ async function dechirer() {
   $('#oActions').innerHTML = '<button class="btn" type="button" data-act="tout">Tout voir</button>';
   majAideOuverture(false);
 }
-// La pile montre PILE cartes (la première et trois dos derrière, un peu en désordre). Une carte de plus attend,
+// La pile montre PILE cartes (la première et trois dos derrière, qui dépassent un peu en bas). Une carte de plus attend,
 // cachée exactement sous la dernière : quand une carte part, la pile reste entière tant qu'il en reste.
-// data-i : la place dans la pile (0 à 3 ; chacune un peu de travers) ; --z : l'ordre, du dessus vers le dessous.
+// data-i : la place dans la pile (0 à 3) ; --z : l'ordre, du dessus vers le dessous.
 const PILE = 4;
 function placerCouche(el) { const d = +el.dataset.n - O.i; el.dataset.i = Math.min(PILE - 1, d); el.style.setProperty('--z', d); }
 function ajouterCouche(n) {

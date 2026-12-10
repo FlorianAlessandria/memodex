@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="memodex-version" content="29a9be842f">
+<meta name="memodex-version" content="a1d2667136">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#22305A">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -261,7 +261,8 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .o-ligne svg{width:100%;height:100%;display:block;overflow:visible}
 /* la table des cartes, à leur place dans le paquet */
 /* Les cartes occupent presque toute la largeur du booster (68 sur 72) et commencent sous la déchirure ;
-   la pile, en léger désordre, reste cachée derrière le booster tant qu'il est fermé. */
+   les cartes de la pile, bien droites (de travers, leurs coins dépassaient en pointe derrière les coins
+   arrondis), se devinent juste en dessous, et restent cachées derrière le booster tant qu'il est fermé. */
 .o-table{position:absolute;left:calc(var(--pw) * 2 / 72);top:calc(var(--ph) * 18.5 / 118);width:var(--cw);height:var(--ch);z-index:1}
 .o-rayons{position:absolute;left:50%;top:50%;width:250%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;pointer-events:none;opacity:0;z-index:0;background:repeating-conic-gradient(from 0deg,rgba(255,226,150,.5) 0deg 6deg,transparent 6deg 18deg);-webkit-mask:radial-gradient(circle,#000 8%,transparent 60%);mask:radial-gradient(circle,#000 8%,transparent 60%);transition:opacity .7s;animation:tourne 22s linear infinite;will-change:transform,opacity}
 .o-rayons.on{opacity:1}
@@ -269,9 +270,9 @@ body[data-vue=atelier] #vAtelier{display:grid}
 .o-rayons.pastel{background:repeating-conic-gradient(from 0deg,rgba(255,190,235,.45) 0deg 6deg,rgba(190,225,255,.3) 6deg 9deg,transparent 9deg 18deg)}
 @keyframes tourne{to{rotate:360deg}}
 .o-carte{position:absolute;inset:0;z-index:calc(20 - var(--z, var(--i)));transform:none;transition:transform .45s cubic-bezier(.2,.8,.2,1);will-change:transform}
-.o-carte[data-i="1"]{transform:translate(.4%,.5%) rotate(1.2deg)}
-.o-carte[data-i="2"]{transform:translate(-.5%,.9%) rotate(-1.1deg)}
-.o-carte[data-i="3"]{transform:translate(.3%,1.3%) rotate(1.7deg)}
+.o-carte[data-i="1"]{transform:translateY(.7%)}
+.o-carte[data-i="2"]{transform:translateY(1.4%)}
+.o-carte[data-i="3"]{transform:translateY(2.1%)}
 .o-carte .c3{position:absolute;inset:0}
 .o-carte .c3-in{transform-style:preserve-3d;isolation:auto}
 .o-flip{position:absolute;inset:0;display:block;transform-style:preserve-3d;will-change:transform}
@@ -812,9 +813,9 @@ dialog.nouv .nv-rangee svg{width:84px;border-radius:5px}
 .galerie-rar{width:100%;max-width:100%}
 dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 </style>
-<script src="polices.js?v=29a9be842f"></script>
-<script src="donnees.js?v=29a9be842f"></script>
-<script src="moteur.js?v=29a9be842f"></script>
+<script src="polices.js?v=a1d2667136"></script>
+<script src="donnees.js?v=a1d2667136"></script>
+<script src="moteur.js?v=a1d2667136"></script>
 </head>
 <body data-vue="etagere">
 <div class="app">
@@ -1022,8 +1023,8 @@ dialog.nouv .nv-ligne:focus,dialog.nouv .nv-ligne:focus-visible{outline:none}
 <div id="tourner" aria-hidden="true"><svg viewBox="0 0 64 64" width="64" height="64"><rect x="20" y="8" width="24" height="44" rx="5" fill="none" stroke="#E8C46A" stroke-width="3.5"/><circle cx="32" cy="46" r="2.2" fill="#E8C46A"/><path d="M50 22a20 20 0 0 1 4 12" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round"/><path d="M54.5 28l-.5 6.5-5.5-3.5" fill="none" stroke="#F4DD98" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><b>Tourne ton téléphone</b><span>Mémodex s’utilise en portrait.</span></div>
 <div id="toast" hidden><span id="toastTxt"></span><button type="button" id="toastAction">Annuler</button></div>
 <div id="print-root"></div>
-<script src="config.js?v=29a9be842f"></script>
-<script src="drive.js?v=29a9be842f"></script>
-<script src="app.js?v=29a9be842f"></script>
+<script src="config.js?v=a1d2667136"></script>
+<script src="drive.js?v=a1d2667136"></script>
+<script src="app.js?v=a1d2667136"></script>
 </body>
 </html>
